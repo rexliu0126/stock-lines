@@ -1,0 +1,25 @@
+name: 台指期對答案
+
+# 把網頁算出來的台指期線印在紀錄裡，拿去跟元股 App 比。不存檔，也不改網頁
+# exam.txt 第一行寫日期（例如 2026-12-24），空白就是最近收完的那一天
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["exam.txt"]
+
+permissions:
+  contents: read
+
+jobs:
+  exam:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PAGE_PASSWORD: ${{ secrets.PAGE_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: DAY=$(head -1 exam.txt | tr -d '[:space:]') node scripts/exam.mjs
