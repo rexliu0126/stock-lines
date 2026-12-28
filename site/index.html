@@ -7,6 +7,9 @@
 <meta name="description" content="台股個股和台指期的空方套牢、多方套牢和控價，每個交易日自動更新">
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23101114'/%3E%3Cpath d='M5 11h22' stroke='%23ffc063' stroke-width='4' stroke-dasharray='6 3'/%3E%3Cpath d='M5 21h22' stroke='%2382c5f5' stroke-width='4' stroke-dasharray='6 3'/%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="theme-color" content="#101114">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap">
 <style>
@@ -25,12 +28,12 @@ button,input{font:inherit;color:inherit}button{cursor:pointer}
 
 <style>
 .top{background:var(--band);color:#f4f5f6;padding:14px 0 16px}
-.top .row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:12px}
-.locked .find,.locked .tabs,.locked #ses,.locked .modeSay,.locked .seen,.locked .tags,.locked main{display:none!important}
+.top .row{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
+.locked #bell,.locked .find,.locked .tabs,.locked #ses,.locked .modeSay,.locked .seen,.locked .tags,.locked main{display:none!important}
 .lock{padding-top:28px;padding-bottom:48px}.lock p{max-width:40em;margin-top:6px}.lock .err{color:var(--up);font-weight:500}
 .lock form{display:flex;flex-wrap:wrap;gap:0 10px}.lock input{flex:1 1 240px;max-width:420px;height:54px;margin-top:16px;padding:0 14px;border:1px solid var(--bar);border-radius:10px;background:var(--field)}
 .lock button{min-height:54px;padding:0 26px;margin-top:16px;border:0;border-radius:10px;background:var(--ink);color:var(--bg);font-weight:600}.lock button:disabled{opacity:.5}
-.top h1{font-size:18px;font-weight:600;line-height:1.3}.top .date{font-size:14px;color:#b4b9c2}
+#bell{flex:none;min-height:36px;padding:0 13px;border:1px solid #4a4e57;border-radius:18px;background:none;color:#f4f5f6;font-size:14px;align-self:center}#bell[data-on="1"]{border-color:#a8e4d3;color:#a8e4d3}.top h1{margin-right:auto;font-size:18px;font-weight:600;line-height:1.3}.top .date{font-size:14px;color:#b4b9c2}
 .find{position:relative}
 .find input{width:100%;height:54px;border:0;border-radius:10px;background:#fff;color:#14161a;font-size:19px;padding:0 16px;-webkit-appearance:none;appearance:none}
 .find input::placeholder{color:#6a707a}
@@ -52,7 +55,7 @@ button,input{font:inherit;color:inherit}button{cursor:pointer}
 @media(min-width:700px){.tags{grid-template-columns:repeat(4,minmax(0,1fr))}.tags button{min-height:60px;padding:4px 16px;gap:10px}.tags b{font-size:24px}}
 </style>
 <header class="top"><div class="wrap">
-  <div class="row"><h1>套牢線</h1><span class="date" id="asof">載入中</span></div>
+  <div class="row"><h1>套牢線</h1><span class="date" id="asof">載入中</span><button type="button" id="bell">通知</button></div>
   <div class="find"><input id="q" type="search" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="search" placeholder="輸入代號或名稱，例如 2330" aria-label="輸入股票代號或名稱"><div class="hits" id="hits" hidden></div></div>
   <div class="tabs" id="tabs" role="tablist"><button type="button" role="tab" data-v="groups">分類找股票</button><button type="button" role="tab" data-v="stock">看個股</button><button type="button" role="tab" data-v="tx">台指期</button></div>
   <p class="modeSay" id="modeSay"></p>
@@ -74,6 +77,7 @@ button,input{font:inherit;color:inherit}button{cursor:pointer}
 .name b{font-size:34px;line-height:1.15;font-weight:600}.name .code{font-size:19px;color:var(--sub);margin-left:8px}
 .name .px{font-size:30px;font-weight:600;line-height:1.15}.name .chg{font-size:17px;margin-left:8px;font-weight:500}
 .say{margin-top:8px;font-size:17px;max-width:46em}
+.star{min-height:44px;margin-top:10px;padding:0 16px;border:1px solid var(--rule);border-radius:22px;background:none;font-size:15px}.star[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .bar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 12px;margin-bottom:8px}
 .seg{display:inline-flex;border:1px solid var(--rule);border-radius:9px;overflow:hidden}
 .seg button{min-height:44px;padding:0 13px;border:0;background:none;font-size:15px}.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
@@ -87,6 +91,7 @@ button,input{font:inherit;color:inherit}button{cursor:pointer}
 <section id="stock" aria-live="polite">
   <div class="name"><div><b id="nm">載入中</b><span class="code" id="cd"></span></div><div><span class="px" id="px"></span><span class="chg" id="chg"></span></div></div>
   <p class="say" id="say"></p>
+  <button type="button" class="star" id="star" aria-pressed="false" hidden>加到通知</button>
 </section>
 
 <section aria-label="K 線圖">
@@ -150,6 +155,13 @@ button,input{font:inherit;color:inherit}button{cursor:pointer}
 </section>
 </main>
 
+<style>
+#bellBox{width:min(92vw,460px);border:0;border-radius:16px;padding:22px 20px 18px;background:var(--bg);color:var(--ink)}#bellBox::backdrop{background:rgba(0,0,0,.55)}
+#bellBox p{margin-top:8px}#bellBox ol{margin:10px 0 0;padding-left:1.4em}#bellBox li{margin-top:4px}#bellBox small{display:block;margin-top:14px;font-size:14px;line-height:1.55;color:var(--sub)}
+.go{display:block;width:100%;min-height:50px;margin-top:16px;border:0;border-radius:10px;background:var(--ink);color:var(--bg);font-weight:600}.go.soft{background:none;color:var(--ink);border:1px solid var(--rule);font-weight:400}.go:disabled{opacity:.5}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.chips button{min-height:40px;padding:0 14px;border:1px solid var(--rule);border-radius:20px;background:var(--field);font-size:15px}
+</style>
+<dialog id="bellBox" aria-labelledby="bellT"><h2 id="bellT">手機通知</h2><div id="bellSay"></div><button type="button" class="go" id="bellGo">開啟通知</button><div id="bellWatch"></div><button type="button" class="go soft" id="bellNo">好了</button></dialog>
 <script src="engine.js"></script>
 <script>
 {
@@ -193,8 +205,45 @@ async function show(code, quiet) {
   if (my !== turn) return;
   cur = { row, bars: decode(rec[2], rec[1]), cal: CAL, unit: '張' }; cur.r = TRAP.run(cur.bars, CAL); hover = null; $('range').hidden = false; for (const b of $('range').children) b.hidden = false; $('tip').textContent = '直的點線是重新起算的日子。下面的柱子是作手，空心的是估的。';
   const seen = [code, ...store.get('trap-seen', []).filter(x => x !== code)].slice(0, 10); store.set('trap-seen', seen);
-  drawSeen(); drawText(); draw();
+  drawSeen(); drawText(); draw(); star();
 }
+
+// ---------- 通知 ----------
+// 挑的股票：存在這支手機。通知程式（sw.js）讀的是 KEEP 裡的那一份
+let watch = store.get('watch', {}); const KEEP = 'stock-lines', kept = async k => { try { return await (await (await caches.open(KEEP)).match(k)).json(); } catch (e) { return null; } }, keep = async (k, v) => { try { const c = await caches.open(KEEP); if (v === null) await c.delete(k); else await c.put(k, new Response(JSON.stringify(v))); } catch (e) {} };
+const setWatch = (c, name) => { if (watch[c]) delete watch[c]; else watch[c] = name; store.set('watch', watch); keep('watch', watch); star(); };
+const star = () => { const on = !!watch[at.code]; $('star').hidden = !cur || cur.tx; $('star').setAttribute('aria-pressed', on); $('star').textContent = on ? '已加到通知' : '加到通知'; };
+const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1), installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true, can = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const url64 = s => bytes(s.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(s.length / 4) * 4, '=')), text64 = b => btoa(String.fromCharCode(...b)), join = (...L) => { const o = new Uint8Array(L.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of L) { o.set(x, i); i += x.length; } return o; }, utf = t => new TextEncoder().encode(t);
+// 把這支手機的收件地址加密後放進暫存信箱，下次更新時程式會來拿，並且先發一則測試通知
+async function mail(s) {
+  const j = s.toJSON(), raw = new Uint8Array(await box.exportKey('raw', KEY)), key = await box.importKey('raw', raw, 'AES-GCM', false, ['encrypt']), iv = crypto.getRandomValues(new Uint8Array(12)), ct = new Uint8Array(await box.encrypt({ name: 'AES-GCM', iv }, key, utf(JSON.stringify({ e: j.endpoint, p: j.keys.p256dh, a: j.keys.auth })))), id = [...new Uint8Array(await box.digest('SHA-256', join(raw, utf('relay'))))].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 40);
+  const r = await fetch('https://ntfy.sh/sl' + id, { method: 'POST', body: text64(join(iv, ct)) }); if (!r.ok) throw new Error('信箱 ' + r.status); store.set('push-mail', Date.now());
+}
+async function subscribe() {
+  const reg = await navigator.serviceWorker.ready; let s = await reg.pushManager.getSubscription(); if (s && store.get('push-key', '') !== META.push) { await s.unsubscribe(); s = null; } const was = !!s;
+  s ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: url64(META.push) }); store.set('push-key', META.push); if (!was) await keep('got', null); return s;
+}
+const bellState = async () => { if (apple && !installed) return 'home'; if (!can) return 'none'; if (!META.push) return 'wait'; if (Notification.permission === 'denied') return 'denied'; if (Notification.permission !== 'granted') return 'off'; const reg = await navigator.serviceWorker.getRegistration(), s = await reg?.pushManager.getSubscription(); return !s ? 'off' : await kept('got') ? 'on' : 'sent'; };
+const BELL = {
+  home: ['<p>iPhone 要先把這個網頁加到主畫面，才收得到通知：</p><ol><li>用 Safari 打開這個網頁，按「分享」（有的手機要先按「⋯」）</li><li>往下找「加入主畫面」，按「加入」</li><li>從主畫面打開「套牢線」，再輸入一次密碼</li><li>按右上角的「通知」</li></ol>', ''],
+  none: ['<p>這個瀏覽器收不到通知。手機請用 Safari 或 Chrome，並更新到新版。</p>', ''], wait: ['<p>通知功能要等下一次更新完才能開。</p>', ''],
+  denied: ['<p>通知被關掉了。到手機的「設定」→「通知」→「套牢線」打開，再回來這裡。</p>', ''],
+  off: ['<p>每天收盤算完，有新的空方套牢或多方套牢就跳通知。個股和台指期的日K 都有。</p>', '開啟通知'],
+  sent: ['<p>已經登記，等更新程式來拿。拿到後會先跳一則「通知開好了」。</p><p class="sub">一天會來拿好幾次，最慢隔天早上。</p>', '重新登記'], on: ['<p>通知已經開啟。每天收盤算完，有新的套牢就會跳出來。</p>', ''] };
+async function drawBell(err) {
+  const k = await bellState(), W = Object.entries(watch); $('bell').dataset.on = k === 'on' ? 1 : 0; $('bellSay').innerHTML = BELL[k][0] + (err ? `<p class="up">${esc(err)}</p>` : ''); $('bellGo').hidden = !BELL[k][1]; $('bellGo').textContent = BELL[k][1]; $('bellGo').disabled = false;
+  $('bellWatch').innerHTML = k === 'home' || k === 'none' ? '' : `<p>${W.length ? '優先通知的股票，按一下就移除：' : '想優先看到哪幾檔，到那檔的頁面按「加到通知」。'}</p><div class="chips">${W.map(([c, n]) => `<button type="button" data-off="${esc(c)}">${esc(c)} ${esc(n)} ✕</button>`).join('')}</div><small>台指期盤中的 5 分K 要即時報價，這裡不會通知。手機開靜音時只會跳畫面，不會響。登記時，手機的收件地址會先加密，再經過 ntfy.sh 轉給更新程式。</small>`; return k;
+}
+$('bell').addEventListener('click', async () => { await drawBell(); $('bellBox').showModal(); }); $('bellNo').addEventListener('click', () => $('bellBox').close()); $('bellBox').addEventListener('click', e => { if (e.target === $('bellBox')) $('bellBox').close(); });
+$('bellGo').addEventListener('click', async () => { $('bellGo').disabled = true; try { if (await Notification.requestPermission() === 'granted') await mail(await subscribe()); await drawBell(); } catch (e) { await drawBell('沒有登記成功，請再按一次。（' + e.message + '）'); } });
+$('bellWatch').addEventListener('click', e => { const c = e.target.dataset?.off; if (c) { setWatch(c); drawBell(); } }); $('star').addEventListener('click', () => { if (cur && !cur.tx) setWatch(cur.row[0], cur.row[1]); });
+// 打開網頁時檢查一次：登記過但一直沒收到測試，或發信的鑰匙換過，就再登記
+async function checkBell() {
+  if (!can) return; try { await navigator.serviceWorker.register('sw.js'); } catch (e) { return; } keep('watch', watch); const k = await drawBell(); if (Notification.permission !== 'granted' || !META.push) return;
+  if (k === 'off' && store.get('push-key', '') || k === 'sent' && Date.now() - store.get('push-mail', 0) > 3 * 36e5 || k === 'on' && store.get('push-key', '') !== META.push) try { await mail(await subscribe()); await drawBell(); } catch (e) {}
+}
+if (can) navigator.serviceWorker.addEventListener('message', e => { if (e.data?.go) location.hash = e.data.go; });
 
 // ---------- 台指期 ----------
 const hhmm = m => String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
@@ -221,7 +270,7 @@ async function showTx(quiet) {
   const base = D ? x.bars.at(-2)?.c : x.bars[0].o, diff = last.c - base; $('px').textContent = num(last.c); $('chg').textContent = `${D ? '' : '這一盤 '}${diff > 0 ? '+' : diff < 0 ? '−' : ''}${num(Math.abs(diff))} 點`; $('chg').className = 'chg ' + tone(diff);
   $('cd').textContent = `大台 ${(D ? TXD.days.at(-1)[1] : S[2]).replace(/^(\d{4})0?(\d+)$/, '$1 年 $2 月')}`; $('range').hidden = !D || x.bars.length <= 22; $('part').hidden = !D; $('zoom').hidden = D || x.bars.length <= 60; $('ses').hidden = D;
   $('ses').innerHTML = TXD.min.map((s, i) => `<button type="button" data-ses="${i}" aria-current="${i === at.ses}">${esc(sesName(s))}</button>`).join('');
-  $('tip').textContent = D ? '直的點線是重新起算的日子，結算隔天換新合約。下面的柱子是作手。' : `${sesName(S)}，每一盤重新起算。時間是那一根結束的時候，下面的柱子是作手。`; for (const [i, b] of [...$('range').children].entries()) b.hidden = D && i > 0 && x.bars.length <= +$('range').children[i - 1].dataset.n; said(); sync(); drawText(); draw();
+  $('tip').textContent = D ? '直的點線是重新起算的日子，結算隔天換新合約。下面的柱子是作手。' : `${sesName(S)}，每一盤重新起算。時間是那一根結束的時候，下面的柱子是作手。`; for (const [i, b] of [...$('range').children].entries()) b.hidden = D && i > 0 && x.bars.length <= +$('range').children[i - 1].dataset.n; said(); sync(); drawText(); draw(); star();
 }
 
 function drawSeen() {
@@ -361,7 +410,7 @@ async function render() {
   const Q = Object.entries(META.src).map(([k, q]) => [+k, q[0] / Math.max(1, q[0] + q[1] + q[2] + q[3]), q]), good = Q.filter(q => q[1] > .8).length, est = Q.filter(q => q[1] <= .8 && q[2][1] + q[2][2] > q[2][3]).length, miss = Q.length - good - est;
   $('how').innerHTML = `<strong>這一期 ${Q.length} 個交易日，${good === Q.length ? '全部是每一筆成交' : good ? [`${good} 天是每一筆成交`, est && `${est} 天是估的`, miss && `${miss} 天還沒拿到`].filter(Boolean).join('，') : miss ? `${est} 天是估的，${miss} 天還沒拿到` : '目前都是估的'}。</strong>每一筆成交來自富果行情，只有當天拿得到，開始抓之前的日子用 1 分K 或 5 分K 估。拿期貨逐筆檢查，估的套牢訊號大約對六成多，整期都是每一筆成交才會跟算法一樣。`;
   $('cover').innerHTML = `<strong>每個交易日傍晚自動更新，現在到 ${full}。</strong>收了 ${num(META.stocks)} 檔上市、上櫃股票，和 ${num(META.etfs)} 檔成交比較多的 ETF。日K 來自證交所和櫃買中心。${META.run.at ? `上次更新：${esc(META.run.at)}。` : ''}${META.run.note ? `<br><strong>注意：${esc(META.run.note)}。</strong>` : ''}`;
-  CAL = TRAP.calendar(META.days);
+  checkBell(); CAL = TRAP.calendar(META.days);
   if (!TAG[st.tag]) st.tag = 'newSt'; sync(); await load(); const has = c => c && LIST.some(x => x[0] === c);
   if (!first) { if (at.code === 'TX') showTx(true); else if (has(at.code)) show(at.code, true); return; } first = false; const h = location.hash.slice(1).toUpperCase();
   if (h === 'TX' || (!h && st.view === 'tx')) showTx(); else if (has(h)) show(h); else { show([store.get('trap-seen', [])[0], '2330'].find(has), true); home = st.view === 'stock' ? 'stock' : 'groups'; setView(h === 'GROUPS' ? 'groups' : home); }

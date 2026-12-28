@@ -1,0 +1,16 @@
+{
+  "id": "./",
+  "name": "套牢線",
+  "short_name": "套牢線",
+  "description": "台股個股和台指期的空方套牢、多方套牢和控價",
+  "lang": "zh-Hant",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#101114",
+  "theme_color": "#101114",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

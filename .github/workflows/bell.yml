@@ -1,0 +1,30 @@
+name: 收新開通知的手機
+
+# 只做一件事：把剛開通知的手機登記起來，並跳一則測試通知。每次更新股票資料時也會做
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["bell.txt"]
+
+permissions:
+  contents: write
+
+jobs:
+  bell:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PAGE_PASSWORD: ${{ secrets.PAGE_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: node scripts/notify.mjs hello
+      - run: |
+          git config user.name "stock-lines"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A data
+          git diff --cached --quiet || git commit -m "登記手機通知"
+          git pull --rebase -X theirs origin main && git push origin HEAD:main

@@ -52,4 +52,10 @@ export function txPage(X, trading) {
   for (const k of new Set(ds.map(cal))) { const set = D.filter(x => cal(serial(x.d)) === k - 1).at(-1); if (!set) continue; const s = serial(set.d), mon = s - ((new Date(s * 864e5).getUTCDay() || 7) - 1), W = D.filter(x => serial(x.d) >= mon && serial(x.d) <= s), m = code(k); if (!whole(mon, s) || W.some(x => !x.c[m]?.d)) continue; init.day[k] = sum(W, x => x.c[m].d[4]); init.full[k] = sum(W, x => x.c[m].d[4] + (x.c[m].n?.[4] || 0)); }
   return { days: D.map(x => { const m = code(cal(serial(x.d))), c = x.c[m]; return [serial(x.d), m, c?.n?.slice(0, 5) || null, c?.d?.slice(0, 5) || null]; }), init, min: X.min.map(x => [x.s, serial(x.nd), x.m, x.b, serial(x.d)]).reverse(), gaps: trading.filter(t => t > ds[0] && t < ds.at(-1) && !ds.includes(t)) };
 }
+// 日K 最後一天（日盤收完的）有沒有剛出現套牢，給手機通知用
+export function txNews(T) {
+  const cal = TRAP.calendar(T.days.map(x => x[0])), D = T.days.filter(x => x[3]), d = D.at(-1)?.[0], x = []; if (d == null) return null;
+  for (const [k, name] of [['full', '日盤加夜盤'], ['day', '只看日盤']]) { const B = D.map(([d, , n, a]) => { const L = k === 'day' ? [a] : [n, a].filter(Boolean); return { d, h: Math.max(...L.map(v => v[1])), l: Math.min(...L.map(v => v[2])), c: a[3], z: T.init[k][cal(d)] == null ? null : L.reduce((s, v) => s + v[4], 0) }; }), g = TRAP.run(B, cal, T.init[k]).last; if (g && B[g.i].d === d) x.push([name, g.side, g.line, g.price]); }
+  return { d: ymd(d), x };
+}
 if (process.argv[1]?.endsWith('futures.mjs')) { if (problem) { console.error('::error::' + problem); process.exit(1); } try { const bad = await futures(); if (bad) console.log('::warning::台指期：' + bad); } catch (e) { console.log('::warning::台指期這次沒更新：' + e.message); } }
