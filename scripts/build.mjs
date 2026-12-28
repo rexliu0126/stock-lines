@@ -22,8 +22,10 @@ const rows = a => '[\n' + a.map(x => JSON.stringify(x)).join(',\n') + '\n]\n', p
 for (let k = 0; k * PER < S.length; k++) put(`b${String(k).padStart(3, '0')}.json`, rows(S.slice(k * PER, k * PER + PER).map(s => [s.code, ...enc(s.bars)]))); put('list.json', rows(base)); put('state.json', rows(state));
 // 回看：最近十個交易日，每一天收盤時的樣子。每一列的順序跟清單一樣：收盤、漲跌%、四種線；那天沒有成交是 0
 const begin = Math.min(...S.map(s => s.bars.find(b => b.z != null)?.d ?? Infinity)), hist = days.filter(d => d >= begin).slice(-10).reverse(); for (const d of hist) if (d !== last) put(`h${d}.json`, rows(S.map(s => { const B = s.bars.filter(b => b.d <= d), e = B.length - 1; if (e < 1 || B[e].d !== d) return 0; const L = look(B); return L ? [px(B[e].c), chg(B, e), ...L] : 0; })));
+// 回看的哪幾天，作手主要是估的
+const est = hist.filter(d => { let a = 0, n = 0; for (const s of S) { const b = s.bars.find(b => b.d === d); if (b) { n++; if (b.s === 2) a++; } } return a < .8 * n; });
 let tx = false; const news = {}; if (!problem) try { const X = loadTx(); if (X.days.length) { const T = txPage(X, days); put('tx.json', JSON.stringify(T) + '\n'); tx = true; news.tx = txNews(T); } } catch (e) { console.log('::warning::台指期的存檔打不開：' + e.message); }
-const run = has('data/run.json') ? readJson('data/run.json') : { at: '', note: '' }; put('meta.json', JSON.stringify({ days, last, from, hist, stocks: base.filter(x => x[3] === 'S').length, etfs: base.filter(x => x[3] === 'E').length, src, tx, push: !problem && has('data/push.bin') ? loadPush().pub : '', run: { at: run.at, note: run.note } }) + '\n');
+const run = has('data/run.json') ? readJson('data/run.json') : { at: '', note: '' }; put('meta.json', JSON.stringify({ days, last, from, hist, est, stocks: base.filter(x => x[3] === 'S').length, etfs: base.filter(x => x[3] === 'E').length, src, tx, push: !problem && has('data/push.bin') ? loadPush().pub : '', run: { at: run.at, note: run.note } }) + '\n');
 // 鎖的說明檔：密碼的鹽和版本，沒有任何資料
 fs.writeFileSync(new URL('lock.json', data), JSON.stringify(problem ? { problem } : lockInfo(String(Date.now()))) + '\n'); if (problem) { console.error('::error::' + problem); process.exitCode = 1; }
 // 今天新出現的套牢，成交多的排前面，給手機通知用。不放上網頁

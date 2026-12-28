@@ -133,7 +133,7 @@ button,input{font:inherit;color:inherit}button{cursor:pointer}
 <section id="groups">
   <h2 id="gT">分類</h2>
   <p id="gD"></p>
-  <p class="sub">照規則列出來的，不是推薦。測試結果寫在最下面。</p>
+  <p class="sub" id="gN">照規則列出來的，不是推薦。測試結果寫在最下面。</p>
   <div class="bar"><div class="seg" id="order"><button type="button" data-n="to">成交多</button><button type="button" data-n="near">離線近</button></div>
   <div class="seg" id="span"><button type="button" data-n="1">當天</button><button type="button" data-n="5">最近 5 天</button></div>
   <label class="tick"><input type="checkbox" id="liquid">日均成交 1 億以上</label><label class="tick"><input type="checkbox" id="etf">含 ETF</label></div>
@@ -391,6 +391,7 @@ function drawList() {
   const gap = x => Math.min(...lines(x).map(l => Math.abs(l[1] / x[6] - 1))), L = pool().filter(wide ? x => x.s[fresh] >= from : has);
   L.sort(st.order === 'near' ? (a, b) => gap(a) - gap(b) : wide ? (a, b) => b.s[fresh] - a.s[fresh] || b[4] - a[4] : (a, b) => b[4] - a[4]);
   $('gT').textContent = `${wide ? '最近 5 天' + name.slice(2) : name}，${L.length} 檔`; $('gD').textContent = (fresh ? wide ? `最近 5 個交易日出現、${past ? '那天' : '現在'}還沒解套的。` : md(dayNow()) + ' ' : '') + (wide ? '' : say);
+  $('gN').textContent = past && META.est?.includes(past) ? '這一天的作手是用 1 分K 估的，套牢標籤大約對六成多。照規則列出來的，不是推薦。' : '照規則列出來的，不是推薦。測試結果寫在最下面。';
   $('gL').innerHTML = L.slice(0, shown).map(x => `<button type="button" data-code="${esc(x[0])}"><span>${esc(x[0])}</span><span>${esc(x[1])}${wide ? ` <span class="sub">${md(x.s[fresh])}</span>` : ''}<small>${lines(x).map(([t, y]) => `${t} ${num(y)}（${sign(100 * (y / x[6] - 1))}%）`).join('、')}</small>${past ? `<small>之後到 ${md(META.last)}，收 ${num(x.now)}（${sign(100 * (x.now / x[6] - 1))}%）</small>` : ''}</span><span>${num(x[6])}</span><span class="${tone(x[7])}">${sign(x[7], 1)}%</span></button>`).join('') || `<p class="sub">${past ? '那天' : '現在'}沒有。</p>`;
   $('more').hidden = L.length <= shown; $('more').textContent = `再看 ${Math.min(40, L.length - shown)} 檔`; $('span').hidden = !fresh;
 }
