@@ -3,8 +3,9 @@ name: 更新股票資料
 on:
   schedule:
     - cron: "37 6 * * 1-5"    # 台灣 14:37，收盤後抓每一筆成交
+    - cron: "7 9 * * 1-5"     # 台灣 17:07，期交所公布台指期的逐筆檔之後
     - cron: "23 12 * * 1-5"   # 台灣 20:23，補沒抓到的
-    - cron: "41 21 * * 1-5"   # 台灣隔天 05:41，最後一次補
+    - cron: "41 21 * * 1-5"   # 台灣隔天 05:41，最後一次補，也抓昨晚的台指期夜盤
   workflow_dispatch:
   push:
     branches: [main]
@@ -39,6 +40,11 @@ jobs:
         env:
           FUGLE_KEY: ${{ secrets.FUGLE_KEY }}
         run: node scripts/update.mjs
+      - name: 台指期
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 15
+        run: node scripts/futures.mjs
       - name: 存檔
         if: ${{ !cancelled() }}
         run: |

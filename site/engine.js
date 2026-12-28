@@ -8,15 +8,16 @@
     return d => { const [y, m] = ymd(d), k = y * 12 + m; S[k] ??= third(k); return k + (d > S[k] ? 1 : 0); };
   }
   // 線的種類：bc 多方控價、sc 空方控價、bt 多方套牢、st 空方套牢
-  function run(all, cal) {
+  // init 是每一期開始時的環境，只有台指期日K 用得到（個股從 0 開始）
+  function run(all, cal, init = {}) {
     const n = all.length, per = all.map(b => cal(b.d)), lines = [], signals = [];
     let start = all.findIndex(b => b.z != null); if (start < 0) return { lines, signals, env: 0, bc: null, sc: null, traps: [], last: null, start: n, none: true };
     // 只從有作手的那一期開始畫。資料從一期的中間開始也照畫（例如剛上市的股票）
-    let env = 0, bigBuy = 0, bigSell = 0, bc = null, sc = null, traps = [], last = null, s = start;
+    let env = init[per[start]] ?? 0, bigBuy = 0, bigSell = 0, bc = null, sc = null, traps = [], last = null, s = start;
     const open = (kind, y, i) => { const l = { kind, y, from: i, to: null, why: null }; lines.push(l); return l; }, close = (l, i, why) => { l.to = i; l.why = why; };
     for (let i = start; i < n; i++) {
       const b = all[i], z = b.z ?? 0;
-      if (i > start && per[i] !== per[i - 1]) { for (const l of [bc, sc, ...traps]) if (l) close(l, i, 'reset'); bc = sc = last = null; traps = []; env = bigBuy = bigSell = 0; s = i; }
+      if (i > start && per[i] !== per[i - 1]) { for (const l of [bc, sc, ...traps]) if (l) close(l, i, 'reset'); bc = sc = last = null; traps = []; env = init[per[i]] ?? 0; bigBuy = bigSell = 0; s = i; }
       env += z;
       // 解套：收盤越過虛線
       traps = traps.filter(t => { const gone = t.kind === 'bt' ? b.c > t.y : b.c < t.y; if (gone) close(t, i, 'free'); return !gone; });

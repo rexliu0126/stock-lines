@@ -12,7 +12,7 @@ export function unlock() {
   if (problem) throw new Error(problem); if (KEY) return '';
   if (!fs.existsSync(at(FILE))) { fresh(); return ''; } L = JSON.parse(fs.readFileSync(at(FILE), 'utf8')); KEY = derive(L.salt);
   try { if (unraw(KEY, Buffer.from(L.check, 'base64')).toString() === 'stock-lines') return ''; } catch (e) {}
-  for (const f of fs.readdirSync(at('data/day/'))) if (f.endsWith('.bin')) fs.rmSync(at('data/day/' + f)); fresh(); return '網頁密碼換過了，之前抓的逐筆打不開，這一期改用 1 分K 重算';
+  for (const f of fs.readdirSync(at('data/day/'))) if (f.endsWith('.bin')) fs.rmSync(at('data/day/' + f)); fs.rmSync(at('data/tx.bin'), { force: true }); fresh(); return '網頁密碼換過了，之前抓的逐筆打不開，這一期改用 1 分K 重算';
 }
 export const seal = text => { unlock(); return raw(KEY, zlib.gzipSync(text, { level: 9 })); }, unseal = buf => { unlock(); return zlib.gunzipSync(unraw(KEY, buf)).toString('utf8'); };
 export const lockInfo = v => { unlock(); return { ...L, v }; };
