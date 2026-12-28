@@ -1,7 +1,7 @@
 name: 台指期對答案
 
 # 把網頁算出來的台指期線印在紀錄裡，拿去跟元股 App 比。不存檔，也不改網頁
-# exam.txt 第一行寫日期（例如 2026-12-24），空白就是最近收完的那一天
+# exam.txt 第一行寫日期（例如 2026-12-24），空白就是最近收完的那一天；第二行寫 1 就連 K 棒一起印
 on:
   workflow_dispatch:
   push:
@@ -22,4 +22,4 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - run: DAY=$(head -1 exam.txt | tr -d '[:space:]') node scripts/exam.mjs
+      - run: DAY=$(sed -n 1p exam.txt | tr -d '[:space:]') BARS=$(sed -n 2p exam.txt | tr -d '[:space:]') node scripts/exam.mjs
