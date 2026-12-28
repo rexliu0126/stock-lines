@@ -1,5 +1,5 @@
 // node scripts/notify.mjs hello　收新開通知的手機，馬上跳一則測試通知
-// node scripts/notify.mjs send 　今天有新的套牢就通知（build.mjs 會把今天的結果寫在 news.json）
+// node scripts/notify.mjs send 　先做一次 hello，今天有新的套牢就通知（build.mjs 會把今天的結果寫在 news.json）
 import fs from 'fs'; import { at, has, serial, taipei, readJson } from './lib.mjs'; import { problem, mailbox, openMail } from './lock.mjs'; import { loadPush, savePush, send } from './push.mjs';
 const RELAY = process.env.RELAY || 'https://ntfy.sh/', SENT = 'data/sent.json', log = (...a) => console.log('通知', ...a);
 
@@ -23,4 +23,4 @@ async function news(P) {
 }
 
 if (problem) { console.error('::error::' + problem); process.exit(1); }
-const P = loadPush(); try { await (process.argv[2] === 'send' ? news : hello)(P); } catch (e) { console.log('::warning::通知：' + e.message); if (P.fresh) savePush(P); }
+const P = loadPush(); try { try { await hello(P); } catch (e) { if (process.argv[2] !== 'send') throw e; console.log('::warning::通知：' + e.message); } if (process.argv[2] === 'send') await news(P); } catch (e) { console.log('::warning::通知：' + e.message); if (P.fresh) savePush(P); }
