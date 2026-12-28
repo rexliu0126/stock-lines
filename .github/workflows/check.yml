@@ -1,0 +1,13 @@
+name: 試抓期交所每筆成交檔
+on:
+  push:
+    branches: [check-taifex]
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          curl -sS -m 60 -o d.zip -w 'code %{http_code} type %{content_type} size %{size_download}\n' 'https://www.taifex.com.tw/file/taifex/Dailydownload/DailydownloadCSV/Daily_2026_12_24.zip' || true
+          file d.zip; unzip -l d.zip || head -c 400 d.zip
