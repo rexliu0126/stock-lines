@@ -80,7 +80,7 @@ button,input{font:inherit;color:inherit}button{cursor:pointer}
 .star{min-height:44px;margin-top:10px;padding:0 16px;border:1px solid var(--rule);border-radius:22px;background:none;font-size:15px}.star[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .bar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 12px;margin-bottom:8px}
 .seg{display:inline-flex;border:1px solid var(--rule);border-radius:9px;overflow:hidden}
-.seg button{min-height:44px;padding:0 13px;border:0;background:none;font-size:15px}.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#frame button{padding:0 9px}.seg button{min-height:44px;padding:0 13px;border:0;background:none;font-size:15px}.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .tick{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-size:15px;cursor:pointer}.tick input{width:20px;height:20px;accent-color:var(--ink);margin:0}
 .read{display:flex;flex-wrap:wrap;gap:0 12px;align-content:flex-start;font-size:14px;color:var(--sub);min-height:1.6em;line-height:1.6}.read span{white-space:nowrap}
 #chart{display:block;width:100%;touch-action:pan-y;cursor:crosshair}
@@ -95,7 +95,7 @@ button,input{font:inherit;color:inherit}button{cursor:pointer}
 </section>
 
 <section aria-label="K 線圖">
-  <div class="bar" id="txBar" hidden><div class="seg" id="frame"><button type="button" data-n="D">日K</button><button type="button" data-n="60">60 分</button><button type="button" data-n="30">30 分</button><button type="button" data-n="15">15 分</button><button type="button" data-n="5">5 分</button></div>
+  <div class="bar" id="txBar" hidden><div class="seg" id="frame"><button type="button" data-n="D">日K</button><button type="button" data-n="60">60 分</button><button type="button" data-n="30">30 分</button><button type="button" data-n="15">15 分</button><button type="button" data-n="5">5 分</button><button type="button" data-n="1">1 分</button></div>
   <div class="seg" id="part"><button type="button" data-n="full">日盤加夜盤</button><button type="button" data-n="day">只看日盤</button></div><div class="seg" id="zoom"><button type="button" data-n="60">最後 60 根</button><button type="button" data-n="999">全部</button></div></div>
   <div class="bar"><div class="seg" id="range"><button type="button" data-n="22">1 個月</button><button type="button" data-n="63">3 個月</button><button type="button" data-n="125">半年</button></div>
   <label class="tick"><input type="checkbox" id="old" checked>已失效的線</label></div>
@@ -310,7 +310,7 @@ function draw() {
   const m = (hi - lo || span) * .05; lo -= m; hi += m; const Y = v => T + (hi - v) / (hi - lo) * PH, f = v => v.toFixed(1), a = [];
   for (const v of nice(lo, hi, 5)) a.push(`<path d="M0 ${f(Y(v))}H${W}" stroke="var(--rule)"/>`);
   const every = n > 130 ? (W < 700 ? 2 : 1) : 1; let k = 0;
-  if (cur.min) { let px = -99; for (let i = s0; i < N; i++) { const x = X(i); if (bars[i].t.endsWith(cur.tick) && x - px > 46 && x < W - 18 && x > 18) { a.push(`<text x="${f(x)}" y="${H - 6}" text-anchor="middle">${bars[i].t}</text>`); px = x; } } } else
+  if (cur.min) { let px = -99; for (let i = s0; i < N; i++) { const x = X(i); if ((st.frame === '1' && n <= 60 ? /:(00|15|30|45)$/.test(bars[i].t) : bars[i].t.endsWith(cur.tick)) && x - px > 46 && x < W - 18 && x > 18) { a.push(`<text x="${f(x)}" y="${H - 6}" text-anchor="middle">${bars[i].t}</text>`); px = x; } } } else
   if (n <= 30) { let px = -99; for (let i = s0; i < N; i++) { const t = new Date(bars[i].d * 864e5); if ((i === s0 || bars[i].d - (t.getUTCDay() || 7) !== bars[i - 1].d - (new Date(bars[i - 1].d * 864e5).getUTCDay() || 7)) && X(i) - px > 52 && X(i) < W - 20) { a.push(`<text x="${f(Math.max(20, X(i)))}" y="${H - 6}" text-anchor="middle">${md(bars[i].d)}</text>`); px = X(i); } } } else
   for (let i = Math.max(1, s0); i < N; i++) { const t = new Date(bars[i].d * 864e5), p = new Date(bars[i - 1].d * 864e5); if (t.getUTCMonth() === p.getUTCMonth()) continue; const mo = t.getUTCMonth() + 1; if (k++ % every === 0 && X(i) < W - 24) a.push(`<text x="${f(X(i) - step / 2)}" y="${H - 6}">${mo}月</text>`); }
   const pid = i => cur.cal(bars[i].d), cut = i => i > 0 && i >= (r.first ?? N) && pid(i) !== pid(i - 1); for (let i = s0; i < N; i++) if (cut(i)) a.push(`<path d="M${f(X(i) - step / 2)} ${T - 8}V${ZT + ZH}" stroke="var(--bar)" stroke-width="1.5" stroke-dasharray="2 4"/>`);
