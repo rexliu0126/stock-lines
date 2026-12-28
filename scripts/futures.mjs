@@ -38,7 +38,7 @@ export async function futures() {
     if (!b) { if (trading.has(d) && X.days.length && today - s < 10) { bad = d + ' 的檔案還沒有'; break; } continue; }
     const cal = TRAP.calendar([...X.days.map(x => serial(x.d)), s]), k = cal(s), want = [code(k), code(k + 1)], P = parse(unzip(b).toString('latin1'), d, want), prev = X.days.at(-1)?.c || PREV[d] || {}, rec = { d, nd: P.nd, c: {} }, min = [];
     for (const m of want) { const n = session(P.out[m].n, prev[m]?.last ?? null, 840), a = session(P.out[m].d, n.last, 300); rec.c[m] = { n: n.sum, d: a.sum, last: a.last }; if (m === want[0]) { if (n.sum) min.push({ d, s: 'n', nd: P.nd, m, b: pack(n.min) }); if (a.sum) min.push({ d, s: 'd', nd: d, m, b: pack(a.min) }); } }
-    const c = rec.c[want[0]]; if (!c.d && !c.n) { log(d, '檔案裡沒有大台的成交'); continue; } if (!c.d) rec.half = 1; if (rec.half && s < today) { wait = [rec, min]; continue; } X.days.push(rec); X.min.push(...min); got++; log(d, want[0], '夜盤作手', c.n?.[4] ?? '沒有', '日盤作手', c.d?.[4] ?? '還沒有'); if (rec.half) break;
+    const c = rec.c[want[0]]; if (!c.d && !c.n) { log(d, '檔案裡沒有大台的成交'); continue; } if (!c.d) rec.half = 1; if (rec.half && s < today) { wait = [rec, min]; continue; } X.days.push(rec); X.min.push(...min); got++; log(d, want[0], !c.d ? '只有夜盤' : c.n ? '夜盤、日盤都有' : '只有日盤'); if (rec.half) break;
   }
   // 過去的日子只有夜盤（例如颱風假）：那個夜盤會歸到下一個交易日的檔，等不到才留著
   if (wait && !(X.days.at(-1)?.d > wait[0].d)) { X.days.push(wait[0]); X.min.push(...wait[1]); got++; }
