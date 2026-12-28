@@ -29,7 +29,7 @@ button,input{font:inherit;color:inherit}button{cursor:pointer}
 <style>
 .top{background:var(--band);color:#f4f5f6;padding:14px 0 16px}
 .top .row{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
-.locked #bell,.locked .find,.locked .tabs,.locked #ses,.locked .modeSay,.locked .seen,.locked .tags,.locked main{display:none!important}
+.locked #bell,.locked .find,.locked .tabs,.locked #ses,.locked #days,.locked .modeSay,.locked .seen,.locked .tags,.locked main{display:none!important}
 .lock{padding-top:28px;padding-bottom:48px}.lock p{max-width:40em;margin-top:6px}.lock .err{color:var(--up);font-weight:500}
 .lock form{display:flex;flex-wrap:wrap;gap:0 10px}.lock input{flex:1 1 240px;max-width:420px;height:54px;margin-top:16px;padding:0 14px;border:1px solid var(--bar);border-radius:10px;background:var(--field)}
 .lock button{min-height:54px;padding:0 26px;margin-top:16px;border:0;border-radius:10px;background:var(--ink);color:var(--bg);font-weight:600}.lock button:disabled{opacity:.5}
@@ -44,6 +44,9 @@ button,input{font:inherit;color:inherit}button{cursor:pointer}
 .seen{display:flex;gap:8px;overflow-x:auto;padding-top:12px;scrollbar-width:none}
 .seen button{flex:none;min-height:44px;padding:0 14px;border:1px solid #4a4e57;border-radius:22px;background:none;color:#f4f5f6;font-size:15px}
 .seen button[aria-current=true]{background:#f4f5f6;color:#14161a;border-color:#f4f5f6}
+.seen .cap{flex:none;align-self:center;font-size:14px;color:#b4b9c2}#days button{padding:0 12px}
+.past #asof{color:#ffd98a}.past #days button[aria-current=true]{background:#ffd98a;border-color:#ffd98a}
+#back{min-height:44px;margin:-8px 0 -10px 4px;padding:0 6px;border:0;background:none;color:#ffd98a;font-size:14px;text-decoration:underline;text-underline-offset:3px}
 .tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:12px;border:1.5px solid #4a4e57;border-radius:10px;overflow:hidden;max-width:460px}
 .tabs button{min-height:44px;padding:0 4px;border:0;background:none;color:#d5d8dd}.tabs button[aria-selected=true]{background:#f4f5f6;color:#14161a;font-weight:600}
 .modeSay,.say,#tip,.env,.notes p{text-wrap:pretty}.modeSay{margin-top:8px;font-size:14px;line-height:1.5;color:#b4b9c2;max-width:46em}
@@ -59,6 +62,7 @@ button,input{font:inherit;color:inherit}button{cursor:pointer}
   <div class="find"><input id="q" type="search" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="search" placeholder="輸入代號或名稱，例如 2330" aria-label="輸入股票代號或名稱"><div class="hits" id="hits" hidden></div></div>
   <div class="tabs" id="tabs" role="tablist"><button type="button" role="tab" data-v="groups">分類找股票</button><button type="button" role="tab" data-v="stock">看個股</button><button type="button" role="tab" data-v="tx">台指期</button></div>
   <p class="modeSay" id="modeSay"></p>
+  <div class="seen" id="days" role="group" aria-label="看哪一天收盤時的樣子" hidden></div>
   <div class="seen" id="seen" aria-label="看過的股票" hidden></div>
   <div class="seen" id="ses" aria-label="選哪一盤" hidden></div>
   <div class="tags" id="tags" aria-label="分類"></div>
@@ -113,7 +117,7 @@ button,input{font:inherit;color:inherit}button{cursor:pointer}
 </style>
 <div class="cols">
 <section>
-  <h2>現在的四種線</h2>
+  <h2 id="lnT">現在的四種線</h2>
   <p class="env" id="env"></p>
   <div id="lines"></div>
 </section>
@@ -178,6 +182,8 @@ let TXD = null; const st = { frame: 'D', part: 'full', zoom: 60, range: 22, old:
 const key = s => s.normalize('NFKC').toUpperCase().replace(/臺/g, '台').replace(/\s/g, '');
 
 const decode = (text, unit) => { let c = 0, i = 0; const bars = []; for (const s of text.split(';')) { if (s[0] === '#') { i += +s.slice(1); continue; } const k = i++; if (s === '-') continue; const p = s.split(','), [dc, o, h, l] = p.map(Number); c += dc; bars.push({ d: META.days[k], o: (c + o) * unit / 100, h: (c + h) * unit / 100, l: (c + l) * unit / 100, c: c * unit / 100, z: p[4] === '' ? null : +p[4], s: p[5] === '' ? null : +p[5] }); } return bars; };
+// 用「分」當單位算，收盤剛好等於控價時才不會被小數誤差弄錯，圖和清單才會一樣
+const runPx = (bars, cal) => { const q = v => Math.round(v * 100), R = TRAP.run(bars.map(b => ({ d: b.d, o: q(b.o), h: q(b.h), l: q(b.l), c: q(b.c), z: b.z })), cal); for (const l of R.lines) l.y /= 100; for (const g of R.signals) { g.price /= 100; g.line /= 100; } return R; };
 // 資料是加密的：用密碼算出鑰匙，再用鑰匙打開每一個檔
 let LOCK = null, KEY = null; const box = crypto.subtle, bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const keyFrom = async pass => box.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: bytes(LOCK.salt), iterations: LOCK.iter }, await box.importKey('raw', new TextEncoder().encode(pass.normalize('NFKC').trim()), 'PBKDF2', false, ['deriveKey']), { name: 'AES-GCM', length: 256 }, true, ['decrypt']);
@@ -185,13 +191,22 @@ const unseal = (key, b) => box.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, 
 const getLock = async () => { const r = await fetch('data/lock.json?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) throw new Error('lock ' + r.status); return r.json(); };
 const getJson = async p => { const r = await fetch(p.replace('.json', '.bin') + '?v=' + LOCK.v); if (!r.ok) throw new Error(p + ' ' + r.status); const b = await unseal(KEY, new Uint8Array(await r.arrayBuffer())); return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).json(); };
 
-const at = { view: null, code: null }, pos = {}; let home = 'groups';
+const at = { view: null, code: null, day: null }, pos = {}; let home = 'groups';
+// 回看：at.day 是選到的那一天，null 是最新。個股和台指期日K 共用，分K 用自己的盤別
+// stockDay、txDay 是這個分頁真的有的那一天，沒有就當作最新
+const wk = d => '日一二三四五六'[new Date(d * 864e5).getUTCDay()], txDays = () => TXD ? TXD.days.slice(-10).reverse() : [], stockDay = () => META.hist.slice(1).includes(at.day) ? at.day : null, txDay = () => st.frame === 'D' && txDays().slice(1).some(x => x[0] === at.day) ? at.day : null, viewDay = () => at.view === 'tx' ? txDay() : stockDay(), dayNow = () => stockDay() ?? META.last;
+function drawDays() {
+  const tx = at.view === 'tx', L = tx ? txDays().map(x => [x[0], !x[3]]) : META.hist.map(d => [d]), show = L.length > 1 && (!tx || st.frame === 'D'), now = viewDay(); $('days').hidden = !show; document.body.classList.toggle('past', !!now); if (!show) return;
+  const id = L.map(x => x[0]).join(); if ($('days').dataset.id !== id) { $('days').dataset.id = id; $('days').scrollLeft = 0; $('days').innerHTML = '<span class="cap">看哪一天</span>' + L.map(([d, half], i) => `<button type="button" data-day="${i ? d : ''}">${i ? '' : '最新 '}${md(d)} ${half ? '夜盤' : wk(d)}</button>`).join(''); }
+  for (const b of $('days').querySelectorAll('button')) b.setAttribute('aria-current', b.dataset.day === String(now ?? ''));
+}
+async function pick(d) { at.day = d; at.sesId = d ? 'd' + d : null; shown = 40; said(); drawDays(); if (at.view === 'tx') showTx(true); else if (at.code && at.code !== 'TX') show(at.code, true); await load(); }
 function setView(v) {
   if (at.view === v) return; if (at.view) pos[at.view] = scrollY;
-  at.view = st.view = v; $('stockView').hidden = v === 'groups'; $('seen').hidden = v !== 'stock'; $('groups').hidden = $('tags').hidden = v !== 'groups'; $('txBar').hidden = $('noteTx').hidden = v !== 'tx'; $('noteStock').hidden = v === 'tx'; if (v !== 'tx') $('ses').hidden = true; said();
+  at.view = st.view = v; $('stockView').hidden = v === 'groups'; $('seen').hidden = v !== 'stock'; $('groups').hidden = $('tags').hidden = v !== 'groups'; $('txBar').hidden = $('noteTx').hidden = v !== 'tx'; $('noteStock').hidden = v === 'tx'; if (v !== 'tx') $('ses').hidden = true; if (META) { said(); drawDays(); }
   for (const b of $('tabs').children) b.setAttribute('aria-selected', b.dataset.v === v); store.set('trap-view', st); scrollTo(0, v === 'groups' ? pos.groups || 0 : 0);
 }
-const said = () => { if (!META) return; const tx = at.view === 'tx', S = TXD?.min[0]; $('modeSay').textContent = tx ? '夜盤早上 6 點多、日盤下午 5 點多更新，不是即時。' : `每月結算隔天重新起算，這一期從 ${md(META.from)} 開始。`; $('asof').textContent = !tx ? `資料到 ${new Date(META.last * 864e5).getUTCFullYear()}/${md(META.last)} 收盤` : S ? `資料到 ${sesName(S)}` : ''; };
+const said = () => { if (!META) return; const tx = at.view === 'tx', S = TXD?.min[0], d = viewDay(), back = d ? `正在看 ${md(d)}（${wk(d)}）收盤時的樣子。<button type="button" id="back">回到最新</button>` : '', from = META.days.find(x => CAL(x) === CAL(d ?? META.last)); $('modeSay').innerHTML = back || (tx ? '夜盤早上 6 點多、日盤下午 5 點多更新，不是即時。' : `每月結算隔天重新起算，這一期從 ${md(from)} 開始。`); $('asof').textContent = d ? `回看 ${new Date(d * 864e5).getUTCFullYear()}/${md(d)} 收盤` : !tx ? `資料到 ${new Date(META.last * 864e5).getUTCFullYear()}/${md(META.last)} 收盤` : S ? `資料到 ${sesName(S)}` : ''; };
 const setHash = h => { try { if (location.hash.slice(1) !== h) location.hash = h; } catch (e) {} };
 
 // quiet：只先把資料準備好，不切換畫面
@@ -199,11 +214,12 @@ async function show(code, quiet) {
   if (code === 'TX') { $('q').value = ''; return showTx(quiet); } const row = LIST.find(x => x[0] === code); if (!row) return; const my = ++turn; at.code = code; if (!quiet) { setView('stock'); setHash(code); }
   $('hits').hidden = true; if (!quiet) $('q').value = '';
   const name = 'data/b' + String(row[5]).padStart(3, '0') + '.json';
-  $('nm').textContent = row[1]; $('cd').textContent = row[0]; $('px').textContent = num(row[6]);
-  $('chg').textContent = sign(row[7], 2) + '%'; $('chg').className = 'chg ' + tone(row[7]);
+  const day = stockDay(); $('nm').textContent = row[1]; $('cd').textContent = row[0]; $('px').textContent = day ? '' : num(row[6]);
+  $('chg').textContent = day ? '' : sign(row[7], 2) + '%'; $('chg').className = 'chg ' + tone(row[7]);
   if (!files[name]) $('say').textContent = '載入中'; let rec; try { files[name] ??= getJson(name); rec = (await files[name]).find(x => x[0] === code); } catch (e) { delete files[name]; if (my === turn) $('say').textContent = '這檔的資料沒有載到，請重新整理再試一次。'; return; }
   if (my !== turn) return;
-  cur = { row, bars: decode(rec[2], rec[1]), cal: CAL, unit: '張' }; cur.r = TRAP.run(cur.bars, CAL); hover = null; $('range').hidden = false; for (const b of $('range').children) b.hidden = false; $('tip').textContent = '直的點線是重新起算的日子。下面的柱子是作手，空心的是估的。';
+  const all = decode(rec[2], rec[1]), bars = day ? all.filter(b => b.d <= day) : all; if (bars.length < 2) { cur = null; $('px').textContent = $('chg').textContent = $('env').textContent = $('lines').innerHTML = $('chart').innerHTML = $('read').innerHTML = $('tip').textContent = ''; $('say').textContent = `${md(day)} 還沒有這檔的資料。`; drawSeen(); star(); return; }
+  cur = { row, bars, cal: CAL, unit: '張', past: day, now: all.at(-1) }; cur.r = runPx(cur.bars, CAL); if (day) { const e = bars.at(-1), v = Math.round(1e4 * (e.c / bars.at(-2).c - 1)) / 100; $('px').textContent = num(e.c); $('chg').textContent = sign(v, 2) + '%'; $('chg').className = 'chg ' + tone(v); } hover = null; $('range').hidden = false; for (const b of $('range').children) b.hidden = false; $('tip').textContent = '直的點線是重新起算的日子。下面的柱子是作手，空心的是估的。';
   const seen = [code, ...store.get('trap-seen', []).filter(x => x !== code)].slice(0, 10); store.set('trap-seen', seen);
   drawSeen(); drawText(); draw(); star();
 }
@@ -264,13 +280,13 @@ async function showTx(quiet) {
   const my = ++turn; at.code = 'TX'; if (!quiet) { setView('tx'); setHash('TX'); } $('hits').hidden = true;
   $('nm').textContent = '台指期'; $('cd').textContent = '大台近月'; if (!TXD) { $('say').textContent = '載入中'; $('px').textContent = $('chg').textContent = $('env').textContent = $('lines').innerHTML = ''; }
   try { TXD ??= await getJson('data/tx.json'); } catch (e) { if (my === turn) { $('say').textContent = META.tx ? '台指期的資料沒有載到，請重新整理再試一次。' : '台指期還沒有資料，第一次更新後才會有。'; $('chart').innerHTML = $('read').innerHTML = ''; cur = null; } return; } if (my !== turn) return;
-  const D = st.frame === 'D'; const id = s => s[0] + s[4]; at.ses = Math.max(0, TXD.min.findIndex(s => id(s) === at.sesId)); const x = D ? txDaily(st.part) : txMinutes(at.ses, +st.frame), S = TXD.min[at.ses], last = x.bars.at(-1);
-  cur = { tx: true, min: !D, tick: S[0] === 'd' ? ':45' : ':00', ...x, unit: '口', row: ['TX'] }; cur.r = TRAP.run(x.bars, x.cal, x.init); hover = null;
+  const D = st.frame === 'D'; const id = s => s[0] + s[4]; at.ses = Math.max(0, TXD.min.findIndex(s => id(s) === at.sesId)); const x = D ? txDaily(st.part) : txMinutes(at.ses, +st.frame), S = TXD.min[at.ses], day = txDay(), end = x.bars.at(-1); if (day) x.bars = x.bars.filter(b => b.d <= day); const last = x.bars.at(-1);
+  cur = { tx: true, min: !D, tick: S[0] === 'd' ? ':45' : ':00', ...x, unit: '口', row: ['TX'], past: day, now: end }; cur.r = TRAP.run(x.bars, x.cal, x.init); hover = null;
   // 漲跌：日K 跟前一天比，分K 跟這一盤的開盤比
   const base = D ? x.bars.at(-2)?.c : x.bars[0].o, diff = last.c - base; $('px').textContent = num(last.c); $('chg').textContent = `${D ? '' : '這一盤 '}${diff > 0 ? '+' : diff < 0 ? '−' : ''}${num(Math.abs(diff))} 點`; $('chg').className = 'chg ' + tone(diff);
-  $('cd').textContent = `大台 ${(D ? TXD.days.at(-1)[1] : S[2]).replace(/^(\d{4})0?(\d+)$/, '$1 年 $2 月')}`; $('range').hidden = !D || x.bars.length <= 22; $('part').hidden = !D; $('zoom').hidden = D || x.bars.length <= 60; $('ses').hidden = D;
+  $('cd').textContent = `大台 ${(D ? TXD.days.find(q => q[0] === last.d)[1] : S[2]).replace(/^(\d{4})0?(\d+)$/, '$1 年 $2 月')}`; $('range').hidden = !D || x.bars.length <= 22; $('part').hidden = !D; $('zoom').hidden = D || x.bars.length <= 60; $('ses').hidden = D;
   $('ses').innerHTML = TXD.min.map((s, i) => `<button type="button" data-ses="${i}" aria-current="${i === at.ses}">${esc(sesName(s))}</button>`).join('');
-  $('tip').textContent = D ? '直的點線是重新起算的日子，結算隔天換新合約。下面的柱子是作手。' : `${sesName(S)}，每一盤重新起算。時間是那一根結束的時候，下面的柱子是作手。`; for (const [i, b] of [...$('range').children].entries()) b.hidden = D && i > 0 && x.bars.length <= +$('range').children[i - 1].dataset.n; said(); sync(); drawText(); draw(); star();
+  $('tip').textContent = D ? '直的點線是重新起算的日子，結算隔天換新合約。下面的柱子是作手。' : `${sesName(S)}，每一盤重新起算。時間是那一根結束的時候，下面的柱子是作手。`; for (const [i, b] of [...$('range').children].entries()) b.hidden = D && i > 0 && x.bars.length <= +$('range').children[i - 1].dataset.n; said(); drawDays(); sync(); drawText(); draw(); star();
 }
 
 function drawSeen() {
@@ -279,14 +295,16 @@ function drawSeen() {
 }
 
 function drawText() {
+  $('lnT').textContent = cur.min ? '收盤時的四種線' : cur.past ? md(cur.past) + ' 的四種線' : '現在的四種線';
   const { bars, r, unit } = cur, e = bars.length - 1, px = bars[e].c, q = r.last, at = i => bars[i].t || md(bars[i].d); if (r.none) { $('say').textContent = cur.tx ? '這一段的資料還不夠，所以沒有線。' : '這檔還沒有作手資料，所以沒有線。'; $('env').textContent = ''; $('lines').innerHTML = ''; return; } const from = at(r.start);
   let s = cur.min ? '這一盤沒有出現套牢線。' : `這一期從 ${from} 起算，還沒有出現套牢線。`; const go = q && (cur.tx ? `${q.side * (px - q.price) >= 0 ? '+' : '−'}${num(Math.abs(px - q.price))} 點` : `${sign(q.side * 100 * (px / q.price - 1))}%`);
   if (q) { const who = q.side === 1 ? '空方' : '多方', col = q.side === 1 ? '橘虛線' : '藍虛線';
-    s = q.on ? `${who}還套著。${at(q.i)} 收 ${num(q.price)} 時出現${col} ${num(q.line)}，${q.i === e ? `規則上標${q.side === 1 ? '做多' : '做空'}` : `照訊號${q.side === 1 ? '做多' : '做空'}到${cur.min ? '收盤' : '現在'} ${go}`}。`
+    s = q.on ? `${who}還套著。${at(q.i)} 收 ${num(q.price)} 時出現${col} ${num(q.line)}，${q.i === e ? `規則上標${q.side === 1 ? '做多' : '做空'}` : `照訊號${q.side === 1 ? '做多' : '做空'}到${cur.min ? '收盤' : cur.past ? '那天' : '現在'} ${go}`}。`
              : `最近一次是 ${at(q.i)} 的${who}套牢，那條${col} ${num(q.line)} 在 ${at(q.off)} 已經消失。`; }
   // 一天超過漲跌幅限制，多半是減資、分割或剛上市，線會被帶歪
   if (cur.tx && !cur.min && bars[e].half) s += '最後一根只有夜盤，日盤收完才會補上。'; if (cur.tx && !cur.min) { const G = TXD.gaps.filter(g => g >= bars[r.start].d); if (G.length) s += `中間少了 ${G.length} 天的檔案，線不一定準。`; }
   if (!cur.tx) for (let i = e; i > Math.max(0, r.start - 1); i--) { const v = 100 * (bars[i].c / bars[i - 1].c - 1); if (Math.abs(v) > 11) { s += `${at(i)} 股價一天變動 ${sign(v, 0)}%，可能是減資、分割或剛上市，線不一定準。`; break; } }
+  if (cur.past && cur.now.d > bars[e].d) { const w = cur.now, v = cur.tx ? `${w.c >= px ? '+' : '−'}${num(Math.abs(w.c - px))} 點` : sign(100 * (w.c / px - 1)) + '%'; s += `之後到 ${md(w.d)}，收 ${num(w.c)}（${v}）。`; }
   $('say').textContent = s;
   const E = Math.round(r.env), D = bars.slice(r.start), c2 = D.filter(b => b.s === 2).length, c0 = D.filter(b => b.s === 1 || b.s === 0).length, cx = D.filter(b => b.s == null).length;
   $('env').innerHTML = `${cur.min ? '這一盤' : `從 ${from} 起`}作手累計 <b>${E > 0 ? '+' : E < 0 ? '−' : ''}${num(Math.abs(E))} ${unit}</b>，是${r.env > 0 ? '多方' : r.env < 0 ? '空方' : '還沒有方向的'}環境。${cur.tx ? (cur.min ? '' : '已經加上結算那一週新合約的作手，跟 App 一樣') : c2 === D.length ? `這 ${c2} 天的作手都是每一筆成交算的` : c0 === D.length ? `這 ${c0} 天的作手都是估的` : `這 ${D.length} 天的作手，${[c2 && `${c2} 天是每一筆成交算的`, c0 && `${c0} 天是估的`, cx && `${cx} 天還沒拿到`].filter(Boolean).join('、')}`}${cur.min ? '' : '。'}`;
@@ -296,7 +314,7 @@ function drawText() {
     return `上一條 ${y} 在 ${t} 已經解套。`; };
   const rule = { bc: '收盤跌破，就變多方套牢（做空）', sc: '收盤站上，就變空方套牢（做多）', bt: '收盤站上才會消失', st: '收盤跌破才會消失' };
   $('lines').innerHTML = ['bc', 'sc', 'bt', 'st'].map(k => { const [nm, c, dash] = KIND[k], on = r.lines.filter(l => l.kind === k && l.to == null).map(l => num(l.y)).reverse();
-    return `<div class="ln"><svg viewBox="0 0 44 12" aria-hidden="true"><path d="M0 6H44" stroke="var(--${c})" stroke-width="4" stroke-dasharray="${dash}"/></svg><b>${nm}</b><span class="y ${on.length ? '' : 'none'}">${on.length ? on.join('、') : '現在沒有'}</span><small>${on.length ? rule[k] : why(k)}</small></div>`; }).join('');
+    return `<div class="ln"><svg viewBox="0 0 44 12" aria-hidden="true"><path d="M0 6H44" stroke="var(--${c})" stroke-width="4" stroke-dasharray="${dash}"/></svg><b>${nm}</b><span class="y ${on.length ? '' : 'none'}">${on.length ? on.join('、') : cur.past ? '那天沒有' : '現在沒有'}</span><small>${on.length ? rule[k] : why(k)}</small></div>`; }).join('');
 }
 
 const nice = (lo, hi, n) => { const raw = (hi - lo) / n, p = 10 ** Math.floor(Math.log10(raw)), s = [1, 2, 2.5, 5, 10].map(k => k * p).find(k => k >= raw), out = []; for (let v = Math.ceil(lo / s) * s; v <= hi; v += s) out.push(+v.toFixed(6)); return out; };
@@ -347,8 +365,8 @@ function readout() {
 // 八個標籤：名稱、顏色、虛線或實線、說明、條件、要列出的線
 const close = (a, c) => a.reduce((p, q) => Math.abs(q - c) < Math.abs(p - c) ? q : p);
 const TAG = {
-  newSt: ['當日新空套', 'bear', 1, '收盤剛站上空方控價，出現橘虛線。規則上標做多。', x => x.s[5] === META.last, x => [['橘虛線', x.s[3][0]]]],
-  newBt: ['當日新多套', 'bull', 1, '收盤剛跌破多方控價，出現藍虛線。規則上標做空或出場。', x => x.s[4] === META.last, x => [['藍虛線', x.s[2][0]]]],
+  newSt: ['當日新空套', 'bear', 1, '收盤剛站上空方控價，出現橘虛線。規則上標做多。', x => x.s[5] === dayNow(), x => [['橘虛線', x.s[3][0]]]],
+  newBt: ['當日新多套', 'bull', 1, '收盤剛跌破多方控價，出現藍虛線。規則上標做空或出場。', x => x.s[4] === dayNow(), x => [['藍虛線', x.s[2][0]]]],
   st: ['空套未解', 'bear', 1, '橘虛線還在。收盤跌破橘虛線，才算解套。', x => x.s[3].length > 0, x => [['橘虛線', close(x.s[3], x[6])]]],
   bt: ['多套未解', 'bull', 1, '藍虛線還在。收盤站上藍虛線，才算解套。', x => x.s[2].length > 0, x => [['藍虛線', close(x.s[2], x[6])]]],
   bothT: ['多空同時未解', 'mix', 1, '藍虛線和橘虛線都還在，兩邊都還套著。', x => x.s[2].length > 0 && x.s[3].length > 0, x => [['藍虛線', close(x.s[2], x[6])], ['橘虛線', close(x.s[3], x[6])]]],
@@ -361,19 +379,19 @@ let ROWS = [];
 const pool = () => ROWS.filter(x => (st.etf || x[3] === 'S') && (!st.liquid || x[4] >= 1e4));
 async function load() {
   said();
-  try { const S = await getJson('data/state.json'); ROWS = LIST.map((x, i) => Object.assign(x.slice(), { s: S[i] })).filter(x => x.s && x[8]); } catch (e) { ROWS = []; $('gD').textContent = '資料沒有載到，請重新整理再試一次。'; return; }
-  shown = 40; sync(); drawTags(); drawList();
+  const day = stockDay(), name = day ? `data/h${day}.json` : 'data/state.json'; try { files[name] ??= getJson(name); const S = await files[name]; if (day !== stockDay()) return; ROWS = LIST.map((x, i) => { const q = S[i], y = x.slice(); if (!q) return null; if (!day) y.s = q; else { [y[6], y[7]] = q; y[8] = 1; y.s = q.slice(2); y.now = x[6]; } return y; }).filter(x => x && x[8]); } catch (e) { delete files[name]; if (day !== stockDay()) return; ROWS = []; $('gD').textContent = '資料沒有載到，請重新整理再試一次。'; $('gL').innerHTML = ''; drawTags(); return; }
+  sync(); drawTags(); drawList();
 }
 function drawTags() {
   const P = pool(), d = v => v ? ' stroke-dasharray="4 2"' : '';
   $('tags').innerHTML = Object.entries(TAG).map(([k, [name, c, dash, , has]]) => `<button type="button" class="${c}" data-tag="${k}" aria-pressed="${st.tag === k}"><svg viewBox="0 0 14 4" aria-hidden="true">${c === 'mix' ? `<path d="M0 2H7" stroke="#82c5f5" stroke-width="3"${d(dash)}/><path d="M${dash ? 9 : 7} 2H14" stroke="#ffc063" stroke-width="3"${d(dash)}/>` : `<path d="M0 2H14" stroke="var(--c)" stroke-width="3"${d(dash)}/>`}</svg><span>${name}</span><b>${P.filter(has).length}</b></button>`).join('');
 }
 function drawList() {
-  const [name, , , say, has, lines] = TAG[st.tag], fresh = st.tag === 'newSt' ? 5 : st.tag === 'newBt' ? 4 : 0, wide = fresh && st.span === 5, from = META.days[META.days.length - 5];
+  const [name, , , say, has, lines] = TAG[st.tag], fresh = st.tag === 'newSt' ? 5 : st.tag === 'newBt' ? 4 : 0, wide = fresh && st.span === 5, from = META.days[Math.max(0, META.days.indexOf(dayNow()) - 4)], past = stockDay();
   const gap = x => Math.min(...lines(x).map(l => Math.abs(l[1] / x[6] - 1))), L = pool().filter(wide ? x => x.s[fresh] >= from : has);
   L.sort(st.order === 'near' ? (a, b) => gap(a) - gap(b) : wide ? (a, b) => b.s[fresh] - a.s[fresh] || b[4] - a[4] : (a, b) => b[4] - a[4]);
-  $('gT').textContent = `${wide ? '最近 5 天' + name.slice(2) : name}，${L.length} 檔`; $('gD').textContent = (fresh ? wide ? '最近 5 個交易日出現、現在還沒解套的。' : md(META.last) + ' ' : '') + (wide ? '' : say);
-  $('gL').innerHTML = L.slice(0, shown).map(x => `<button type="button" data-code="${esc(x[0])}"><span>${esc(x[0])}</span><span>${esc(x[1])}${wide ? ` <span class="sub">${md(x.s[fresh])}</span>` : ''}<small>${lines(x).map(([t, y]) => `${t} ${num(y)}（${sign(100 * (y / x[6] - 1))}%）`).join('、')}</small></span><span>${num(x[6])}</span><span class="${tone(x[7])}">${sign(x[7], 1)}%</span></button>`).join('') || '<p class="sub">現在沒有。</p>';
+  $('gT').textContent = `${wide ? '最近 5 天' + name.slice(2) : name}，${L.length} 檔`; $('gD').textContent = (fresh ? wide ? `最近 5 個交易日出現、${past ? '那天' : '現在'}還沒解套的。` : md(dayNow()) + ' ' : '') + (wide ? '' : say);
+  $('gL').innerHTML = L.slice(0, shown).map(x => `<button type="button" data-code="${esc(x[0])}"><span>${esc(x[0])}</span><span>${esc(x[1])}${wide ? ` <span class="sub">${md(x.s[fresh])}</span>` : ''}<small>${lines(x).map(([t, y]) => `${t} ${num(y)}（${sign(100 * (y / x[6] - 1))}%）`).join('、')}</small>${past ? `<small>之後到 ${md(META.last)}，收 ${num(x.now)}（${sign(100 * (x.now / x[6] - 1))}%）</small>` : ''}</span><span>${num(x[6])}</span><span class="${tone(x[7])}">${sign(x[7], 1)}%</span></button>`).join('') || `<p class="sub">${past ? '那天' : '現在'}沒有。</p>`;
   $('more').hidden = L.length <= shown; $('more').textContent = `再看 ${Math.min(40, L.length - shown)} 檔`; $('span').hidden = !fresh;
 }
 function sync() { for (const id of ['range', 'span', 'order', 'frame', 'part', 'zoom']) for (const b of $(id).children) b.setAttribute('aria-pressed', b.dataset.n === String(st[id])); $('old').checked = st.old; $('liquid').checked = st.liquid; $('etf').checked = st.etf; store.set('trap-view', st); }
@@ -390,6 +408,7 @@ document.addEventListener('click', e => { const b = e.target.closest('button[dat
 $('range').addEventListener('click', e => { const n = +e.target.dataset?.n; if (n) { st.range = n; hover = null; sync(); draw(); } });
 for (const k of ['frame', 'part', 'zoom']) $(k).addEventListener('click', e => { const n = e.target.dataset?.n; if (n) { st[k] = k === 'zoom' ? +n : n; showTx(true); } });
 $('ses').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { const s = TXD.min[+b.dataset.ses]; at.sesId = s[0] + s[4]; showTx(true); } });
+$('days').addEventListener('click', e => { const b = e.target.closest('button'); if (b) pick(+b.dataset.day || null); }); $('modeSay').addEventListener('click', e => { if (e.target.id === 'back') { $('days').scrollLeft = 0; pick(null); } });
 $('span').addEventListener('click', e => { const n = +e.target.dataset?.n; if (n) { st.span = n; shown = 40; sync(); drawList(); } });
 $('order').addEventListener('click', e => { const n = e.target.dataset?.n; if (n) { st.order = n; shown = 40; sync(); drawList(); } });
 $('tags').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { st.tag = b.dataset.tag; shown = 40; sync(); for (const t of $('tags').children) t.setAttribute('aria-pressed', t === b); drawList(); } });
@@ -405,12 +424,12 @@ let lastW = 0; const ro = new ResizeObserver(() => { const w = $('chart').client
 let first = true;
 async function render() {
   let m, l; try { [m, l] = await Promise.all([getJson('data/meta.json'), getJson('data/list.json')]); } catch (e) { if (first) { $('asof').textContent = '資料沒有載到，請重新整理'; } return; }
-  META = m; LIST = l; files = {}; TXD = null; document.body.classList.remove('locked'); $('lock').hidden = true;
+  META = m; LIST = l; files = {}; TXD = null; CAL = TRAP.calendar(META.days); shown = 40; document.body.classList.remove('locked'); $('lock').hidden = true;
   const full = new Date(META.last * 864e5).getUTCFullYear() + '/' + md(META.last); said();
   const Q = Object.entries(META.src).map(([k, q]) => [+k, q[0] / Math.max(1, q[0] + q[1] + q[2] + q[3]), q]), good = Q.filter(q => q[1] > .8).length, est = Q.filter(q => q[1] <= .8 && q[2][1] + q[2][2] > q[2][3]).length, miss = Q.length - good - est;
   $('how').innerHTML = `<strong>這一期 ${Q.length} 個交易日，${good === Q.length ? '全部是每一筆成交' : good ? [`${good} 天是每一筆成交`, est && `${est} 天是估的`, miss && `${miss} 天還沒拿到`].filter(Boolean).join('，') : miss ? `${est} 天是估的，${miss} 天還沒拿到` : '目前都是估的'}。</strong>每一筆成交來自富果行情，只有當天拿得到，開始抓之前的日子用 1 分K 或 5 分K 估。拿期貨逐筆檢查，估的套牢訊號大約對六成多，整期都是每一筆成交才會跟算法一樣。`;
   $('cover').innerHTML = `<strong>每個交易日傍晚自動更新，現在到 ${full}。</strong>收了 ${num(META.stocks)} 檔上市、上櫃股票，和 ${num(META.etfs)} 檔成交比較多的 ETF。日K 來自證交所和櫃買中心。${META.run.at ? `上次更新：${esc(META.run.at)}。` : ''}${META.run.note ? `<br><strong>注意：${esc(META.run.note)}。</strong>` : ''}`;
-  checkBell(); CAL = TRAP.calendar(META.days);
+  checkBell();
   if (!TAG[st.tag]) st.tag = 'newSt'; sync(); await load(); const has = c => c && LIST.some(x => x[0] === c);
   if (!first) { if (at.code === 'TX') showTx(true); else if (has(at.code)) show(at.code, true); return; } first = false; const h = location.hash.slice(1).toUpperCase();
   if (h === 'TX' || (!h && st.view === 'tx')) showTx(); else if (has(h)) show(h); else { show([store.get('trap-seen', [])[0], '2330'].find(has), true); home = st.view === 'stock' ? 'stock' : 'groups'; setView(h === 'GROUPS' ? 'groups' : home); }

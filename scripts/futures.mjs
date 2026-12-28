@@ -1,7 +1,7 @@
 // 台指期：期交所每天約 16:50 公布的每筆成交檔，算日盤、夜盤的 1 分K 和作手。規則跟元股 App 一樣：
 // 只看大台（TX）單一月份的成交，比同月份上一筆高算買、比上一筆低算賣、一樣就沿用這一盤的方向，每一盤重新開始
 import fs from 'fs'; import zlib from 'zlib'; import { serial, ymd, taipei, has, at, readJson, savedDays } from './lib.mjs'; import '../site/engine.js'; import { problem, seal, unseal } from './lock.mjs';
-const FILE = 'data/tx.bin', URLS = process.env.TAIFEX || 'https://www.taifex.com.tw/file/taifex/Dailydownload/DailydownloadCSV/', KEEP = 14, nap = ms => new Promise(r => setTimeout(r, ms)), log = (...a) => console.log('台指期', ...a);
+const FILE = 'data/tx.bin', URLS = process.env.TAIFEX || 'https://www.taifex.com.tw/file/taifex/Dailydownload/DailydownloadCSV/', KEEP = 20, nap = ms => new Promise(r => setTimeout(r, ms)), log = (...a) => console.log('台指期', ...a);
 export const code = k => String(Math.floor(k / 12)) + String(k % 12 + 1).padStart(2, '0');
 export const loadTx = () => has(FILE) ? JSON.parse(unseal(fs.readFileSync(at(FILE)))) : { days: [], min: [] };
 
@@ -43,7 +43,10 @@ export async function futures() {
   // 過去的日子只有夜盤（例如颱風假）：那個夜盤會歸到下一個交易日的檔，等不到才留著
   if (wait && !(X.days.at(-1)?.d > wait[0].d)) { X.days.push(wait[0]); X.min.push(...wait[1]); got++; }
   if (half && X.days.at(-1)?.d !== half.d && bad) return bad; // 這次沒抓到，舊的夜盤留著
-  X.min = X.min.slice(-KEEP); if (got) fs.writeFileSync(at(FILE), seal(JSON.stringify(X))); log(`存了 ${X.days.length} 天，到 ${X.days.at(-1)?.d}${X.days.at(-1)?.half ? ' 的夜盤' : ''}，這次抓了 ${got} 天`); return bad;
+  // 最近十天的分K 有缺的，再抓一次那天的檔補回來
+  const cal = TRAP.calendar(X.days.map(x => serial(x.d))), lost = x => { const c = x.c[code(cal(serial(x.d)))], no = s => !X.min.some(y => y.d === x.d && y.s === s); return !x.half && c && (c.n && no('n') || c.d && no('d')); };
+  for (const x of X.days.slice(-KEEP / 2).filter(lost)) { let b; try { b = await get(x.d); } catch (e) { bad ||= `${x.d} 的分K 沒補到（${e.message}）`; break; } if (!process.env.TAIFEX_DIR) await nap(2000); if (!b) continue; const m = code(cal(serial(x.d))), P = parse(unzip(b).toString('latin1'), x.d, [m]), n = session(P.out[m].n, X.days[X.days.indexOf(x) - 1]?.c[m]?.last ?? null, 840), a = session(P.out[m].d, n.last, 300); X.min = X.min.filter(y => y.d !== x.d); if (n.sum) X.min.push({ d: x.d, s: 'n', nd: P.nd, m, b: pack(n.min) }); if (a.sum) X.min.push({ d: x.d, s: 'd', nd: x.d, m, b: pack(a.min) }); got++; log(x.d, '補回分K'); }
+  X.min.sort((p, q) => p.d < q.d ? -1 : p.d > q.d ? 1 : p.s < q.s ? 1 : -1); X.min = X.min.slice(-KEEP); if (got) fs.writeFileSync(at(FILE), seal(JSON.stringify(X))); log(`存了 ${X.days.length} 天，到 ${X.days.at(-1)?.d}${X.days.at(-1)?.half ? ' 的夜盤' : ''}，這次抓了 ${got} 天`); return bad;
 }
 // 給網頁的：每天的日盤、夜盤，每一期一開始的環境，和最近幾盤的 1 分K
 // 一開始的環境：新合約在結算那一週（星期一到結算日）自己的作手加起來。那幾天有缺就不算，那一期不畫線

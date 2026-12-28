@@ -33,3 +33,5 @@ export function saveDay(D) {
   if (Object.keys(D.t || {}).length || D.ref || Object.keys(own).length) fs.writeFileSync(at(bin(D.d)), seal(JSON.stringify({ t: D.t || {}, ...(D.ref && { ref: D.ref }), px: own })));
 }
 export const savedDays = () => [...new Set(fs.readdirSync(at('data/day')).filter(f => /^\d{4}-\d\d-\d\d\.(json|bin)$/.test(f)).map(f => f.slice(0, 10)))].sort();
+// 上一期的作手，用 1 分K 估的。past.mjs 補抓一次，之後不再變：d 是日期，t 是每一檔每一天的作手
+const PAST = 'data/past.bin'; export const loadPast = () => has(PAST) ? JSON.parse(unseal(fs.readFileSync(at(PAST)))) : { d: [], t: {} }, savePast = P => fs.writeFileSync(at(PAST), seal(JSON.stringify(P)));

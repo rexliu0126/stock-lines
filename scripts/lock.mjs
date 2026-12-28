@@ -13,7 +13,7 @@ export function unlock() {
   if (problem) throw new Error(problem); if (KEY) return '';
   if (!fs.existsSync(at(FILE))) { fresh(); return ''; } L = JSON.parse(fs.readFileSync(at(FILE), 'utf8')); KEY = derive(L.salt);
   try { if (unraw(KEY, Buffer.from(L.check, 'base64')).toString() === 'stock-lines') return L.changed === today() ? CHANGED : ''; } catch (e) {}
-  for (const f of fs.readdirSync(at('data/day/'))) if (f.endsWith('.bin')) fs.rmSync(at('data/day/' + f)); for (const f of ['tx', 'push']) fs.rmSync(at(`data/${f}.bin`), { force: true }); fresh(today()); return CHANGED;
+  for (const f of fs.readdirSync(at('data/day/'))) if (f.endsWith('.bin')) fs.rmSync(at('data/day/' + f)); for (const f of ['tx', 'push', 'past']) fs.rmSync(at(`data/${f}.bin`), { force: true }); fresh(today()); return CHANGED;
 }
 export const seal = text => { unlock(); return raw(KEY, zlib.gzipSync(text, { level: 9 })); }, unseal = buf => { unlock(); return zlib.gunzipSync(unraw(KEY, buf)).toString('utf8'); };
 export const lockInfo = v => { unlock(); const { changed, ...rest } = L; return { ...rest, v }; };
