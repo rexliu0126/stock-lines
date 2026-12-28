@@ -5,9 +5,9 @@ const FILE = 'data/tx.bin', URLS = process.env.TAIFEX || 'https://www.taifex.com
 export const code = k => String(Math.floor(k / 12)) + String(k % 12 + 1).padStart(2, '0');
 export const loadTx = () => has(FILE) ? JSON.parse(unseal(fs.readFileSync(at(FILE)))) : { days: [], min: [] };
 
-function unzip(b) { const i = b.lastIndexOf(Buffer.from([0x50, 0x4b, 5, 6])), cd = b.readUInt32LE(i + 16), size = b.readUInt32LE(cd + 20), lo = b.readUInt32LE(cd + 42), s = lo + 30 + b.readUInt16LE(lo + 26) + b.readUInt16LE(lo + 28), raw = b.subarray(s, s + size); return b.readUInt16LE(cd + 10) === 8 ? zlib.inflateRawSync(raw) : raw; }
+export function unzip(b) { const i = b.lastIndexOf(Buffer.from([0x50, 0x4b, 5, 6])), cd = b.readUInt32LE(i + 16), size = b.readUInt32LE(cd + 20), lo = b.readUInt32LE(cd + 42), s = lo + 30 + b.readUInt16LE(lo + 26) + b.readUInt16LE(lo + 28), raw = b.subarray(s, s + size); return b.readUInt16LE(cd + 10) === 8 ? zlib.inflateRawSync(raw) : raw; }
 // 回傳 {月份: {n: 夜盤, d: 日盤}}，每一筆是 [分鐘, 價格, 口數]，nd 是夜盤開始那天
-function parse(text, d, want) {
+export function parse(text, d, want) {
   const out = Object.fromEntries(want.map(m => [m, { n: [], d: [] }])), key = d.replaceAll('-', ''); let nd = null, i = 0;
   while (i < text.length) { let j = text.indexOf('\n', i); if (j < 0) j = text.length; if (text.startsWith(',TX ', i + 8)) { const p = text.slice(i, j).split(','), m = out[p[2].trim()]; if (m) { const t = p[3].trim().padStart(6, '0'), day = p[0] === key && t >= '084500' && t <= '134500', mm = +t.slice(0, 2) * 60 + +t.slice(2, 4); if (!day) nd ??= p[0]; m[day ? 'd' : 'n'].push([day ? Math.min(mm - 525, 299) : Math.min((mm - 900 + 1440) % 1440, 839), +p[4], +p[5] / 2]); } } i = j + 1; }
   return { out, nd: nd && `${nd.slice(0, 4)}-${nd.slice(4, 6)}-${nd.slice(6)}` };
@@ -21,7 +21,7 @@ export function session(rows, prev, len) {
 // 1 分K 壓成一行字：開盤跟上一根收盤的差、上影、下影、實體、作手
 const pack = min => { let pc = 0; return min.map(b => { if (!b) return ''; const [o, h, l, c, z] = b, s = [o - pc, h - Math.max(o, c), Math.min(o, c) - l, c - o, Math.round(z)].join(','); pc = c; return s; }).join(';'); };
 
-async function get(d) {
+export async function get(d) {
   if (process.env.TAIFEX_DIR) { const f = fs.readdirSync(process.env.TAIFEX_DIR).find(f => f.endsWith(`Daily_${d.replaceAll('-', '_')}.zip`)); return f ? fs.readFileSync(process.env.TAIFEX_DIR + '/' + f) : null; }
   for (let i = 1; ; i++) try { const r = await fetch(`${URLS}Daily_${d.replaceAll('-', '_')}.zip`, { signal: AbortSignal.timeout(90000) }); if (r.status === 404) return null; if (!r.ok) throw new Error('HTTP ' + r.status); const b = Buffer.from(await r.arrayBuffer()); return b.length > 1000 && b[0] === 0x50 && b[1] === 0x4b ? b : null; } catch (e) { if (i >= 3) throw e; await nap(5000 * i); }
 }
