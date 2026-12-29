@@ -1,0 +1,28 @@
+name: 試發布重試
+on:
+  push:
+    branches: [retry-test]
+permissions: {}
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    strategy:
+      matrix:
+        first: [ok, bad]
+    steps:
+      - id: deploy
+        continue-on-error: true
+        run: |
+          echo "page_url=first" >> "$GITHUB_OUTPUT"
+          [ "${{ matrix.first }}" = ok ]
+      - name: 發布失敗，等一分鐘
+        if: ${{ steps.deploy.outcome == 'failure' }}
+        run: sleep 3
+      - id: again
+        name: 再發布一次
+        if: ${{ steps.deploy.outcome == 'failure' }}
+        run: echo "page_url=second" >> "$GITHUB_OUTPUT"
+      - name: 發通知
+        if: ${{ success() }}
+        run: echo "RESULT ${{ matrix.first }} url=${{ steps.again.outputs.page_url || steps.deploy.outputs.page_url }} wait=[${{ github.event_name == 'schedule' && '1' || '' }}]"
