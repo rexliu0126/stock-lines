@@ -2,6 +2,7 @@ name: 台指期對答案
 
 # 把網頁算出來的台指期線印在紀錄裡，拿去跟元股 App 比。不存檔，也不改網頁
 # exam.txt 第一行寫 sum、第二行寫幾個日期（逗號隔開），就印每一盤的作手總和，拿去跟 XQ 的副圖比
+# 第一行寫 ticks、第二行寫日期、第三行寫一次性的公鑰，就把那幾天的逐筆加密印出來，拿去跟 MTC 逐根比
 # 第一行寫日期（例如 2026-12-24），空白就是最近收完的那一天；第二行寫 1 就連 K 棒一起印
 on:
   workflow_dispatch:
@@ -25,4 +26,4 @@ jobs:
           node-version: 22
       - run: |
           A=$(sed -n 1p exam.txt | tr -d '[:space:]'); B=$(sed -n 2p exam.txt | tr -d '[:space:]')
-          if [ "$A" = sum ]; then DAYS="$B" node scripts/sum.mjs; else DAY="$A" BARS="$B" node scripts/exam.mjs; fi
+          if [ "$A" = sum ]; then DAYS="$B" node scripts/sum.mjs; elif [ "$A" = ticks ]; then DAYS="$B" PUB=$(sed -n 3p exam.txt | tr -d '[:space:]') node scripts/ticks.mjs; else DAY="$A" BARS="$B" node scripts/exam.mjs; fi
