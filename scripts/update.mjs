@@ -40,28 +40,39 @@ async function trades(code) {
 }
 
 const seed = readJson('data/seed.json'), KNOWN = Object.fromEntries(seed.s.map(r => [r[0], { to: r[4] }])), ok = c => KNOWN[c] || /^[1-9]\d{3}$/.test(c) && !/^91/.test(c);
-const T = taipei(), DAYS = () => [...new Set([...seed.days.map(ymd), ...savedDays()])].sort(), closed = d => d < T.day || T.hm >= 1335, W = d => new Date(serial(d) * 864e5).getUTCDay();
+// 0. GitHub 的排程常常晚 30～75 分鐘才開始，所以提早排（update.yml）。收盤前就開始的，等到 13:36 再抓：13:30 收盤，暫緩收盤的到 13:33
+const W = d => new Date(serial(d) * 864e5).getUTCDay(), CLOSE = 1336;
+if (E.WAIT && KEY) { const t = taipei(); if (W(t.day) % 6 && t.hm >= 1100 && t.hm < CLOSE) { let p = null; try { p = await fugle('/intraday/trades/2330?limit=1'); } catch (e) { log('問不到今天有沒有開盤', e.message); } if (p?.date === t.day) { log(t.text, '今天有開盤，等到 13:36 再抓'); while (taipei().hm < CLOSE) await nap(E.GAP_MS ? 5 : 2e4); } else log('今天沒有開盤，不用等'); } }
+
+const T = taipei(), DAYS = () => [...new Set([...seed.days.map(ymd), ...savedDays()])].sort(), closed = d => d < T.day || T.hm >= 1335;
 log('開始', T.text, KEY ? '有金鑰' : '沒有金鑰');
 
 // 1. 補上還沒有的官方日K（最多往回 12 天）
 const whole = d => { const D = loadDay(d); return /上市/.test(D.src || '') && /上櫃/.test(D.src || ''); };
 // 官方日K 不齊的平日都再問一次，假日問了會是空的
-const wanted = () => { const out = []; for (let s = Math.max(seed.days.at(-1) + 1, serial(T.day) - 12); s <= serial(T.day); s++) { const d = ymd(s); if (W(d) % 6 && (d < T.day || T.hm >= 1400) && !whole(d)) out.push(d); } return out; };
+const wanted = () => { const T = taipei(), out = []; for (let s = Math.max(seed.days.at(-1) + 1, serial(T.day) - 12); s <= serial(T.day); s++) { const d = ymd(s); if (W(d) % 6 && (d < T.day || T.hm >= 1400) && !whole(d)) out.push(d); } return out; };
 for (const d of wanted()) await official(d);
+
+// 抓一檔的逐筆，算好作手放進 D。回傳 1 好了、0 沒有成交、-1 口數對不上。seen 記最後一筆的價格，之後跟官方收盤價對
+const seen = {};
+async function take(D, c) { const q = await trades(c); if (!q.out.length || q.date !== D.d) return 0; const f = tickFlow(q.out); if (q.tot && Math.abs(q.tot - f.v) > Math.max(2, q.tot * .003)) return -1; D.t[c] = [r2(f.a), r2(f.b), f.p0, f.e, 2]; seen[c] = f.c; if (!D.px[c]) { D.px[c] = [f.o, f.h, f.l, f.c, Math.round(f.v)]; (D.fx ??= {})[c] = 1; } return 1; }
 
 let note = '';
 if (KEY) try {
   // 2. 最近一個交易日的每一筆成交。只有當天拿得到，所以先做
   const probe = await fugle('/intraday/trades/2330?limit=1'), d = probe?.date; log('富果最近的交易日', d);
   if (d && closed(d)) {
-    const D = loadDay(d), px = Object.keys(D.px), all = [...new Set([...Object.keys(KNOWN), ...px.filter(ok)])], to = c => D.px[c] ? D.px[c][3] * D.px[c][4] / 10 : KNOWN[c]?.to || 0, todo = all.filter(c => D.t[c]?.[4] !== 2 && (!px.length || px.length < 500 || D.px[c])).sort((a, b) => to(b) - to(a)); let n = 0, bad = [], none = 0;
+    const D = loadDay(d), px = Object.keys(D.px), all = [...new Set([...Object.keys(KNOWN), ...px.filter(ok)])], to = c => D.px[c] ? D.px[c][3] * D.px[c][4] / 10 : KNOWN[c]?.to || 0, sure = whole(d), todo = all.filter(c => D.t[c]?.[4] !== 2 && (!sure || D.px[c])).sort((a, b) => to(b) - to(a)); let n = 0, bad = [], none = 0;
     log(d, '要抓逐筆的', todo.length, '檔');
     for (const c of todo) {
-      if (left() < 6e4) { log('時間快到了，剩下的下一次再抓'); break; } let q; try { q = await trades(c); } catch (e) { if (e instanceof Stop) throw e; bad.push(c); continue; }
-      if (!q.out.length || q.date !== d) { none++; continue; } const f = tickFlow(q.out); if (q.tot && Math.abs(q.tot - f.v) > Math.max(2, q.tot * .003)) { bad.push(c); continue; }
-      D.t[c] = [r2(f.a), r2(f.b), f.p0, f.e, 2]; if (!D.px[c]) { D.px[c] = [f.o, f.h, f.l, f.c, Math.round(f.v)]; (D.fx ??= {})[c] = 1; } if (++n % 100 === 0) { saveDay(D); log(`${n} 檔，呼叫 ${calls} 次，被限速 ${limited} 次`); } }
+      if (left() < 6e4) { log('時間快到了，剩下的下一次再抓'); break; } let r; try { r = await take(D, c); } catch (e) { if (e instanceof Stop) throw e; r = -1; }
+      if (r < 0) bad.push(c); else if (!r) none++; else if (++n % 100 === 0) { saveDay(D); log(`${n} 檔，呼叫 ${calls} 次，被限速 ${limited} 次`); } }
     saveDay(D); log(d, '逐筆完成', n, '檔，沒有成交', none, '檔，對不上或失敗', bad.length, '檔', bad.slice(0, 20).join(' '));
     for (const k in down) delete down[k]; for (const x of wanted()) await official(x);
+    // 收盤後馬上抓的話，抓完時官方日K 可能還沒公布：每 3 分鐘問一次，最晚到 15:30，之後交給下一次
+    while (d === taipei().day && !whole(d) && taipei().hm < 1530 && left() > 12e5) { log('官方日K 還沒齊，3 分鐘後再問'); await nap(E.GAP_MS ? 30 : 18e4); for (const k in down) delete down[k]; await official(d); }
+    // 對官方日K：最後一筆的價格要等於收盤價，有成交的都要有逐筆。不是的（還沒收完就抓、剛上市、剛剛失敗的）再抓一次
+    if (todo.length) { const X = loadDay(d), real = Object.keys(X.px).filter(c => ok(c) && !X.fx[c]), off = c => X.t[c]?.[4] !== 2 || seen[c] != null && Math.abs(X.px[c][3] - seen[c]) > 1e-6, L = real.filter(off); if (L.length > 200) console.log('::warning::' + `${d} 有 ${L.length} 檔跟官方日K 不同，太多了，先不重抓`); else for (const c of L) { if (left() < 6e4) break; try { await take(X, c); } catch (e) { if (e instanceof Stop) throw e; } } if (L.length) saveDay(X); log(d, '對官方日K', real.length, '檔，不對的', L.length, '檔，再抓之後還是不對', L.filter(off).length, '檔', L.filter(off).slice(0, 20).join(' ')); }
     // 除權息那天，第一筆要跟參考價比
     const X = loadDay(d); for (const c of Object.keys(X.ex || {})) if (X.t[c]?.[4] === 2 && !X.ref?.[c] && left() > 3e4) { const j = await fugle(`/intraday/ticker/${c}`); if (j?.referencePrice > 0 && j.date === d) (X.ref ??= {})[c] = j.referencePrice; } saveDay(X);
   }

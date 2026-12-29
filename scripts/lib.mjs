@@ -1,7 +1,8 @@
 // 共用的小工具和作手的算法
 import fs from 'fs'; import { seal, unseal } from './lock.mjs';
 export const DAY = 864e5, serial = s => Date.parse(s + 'T00:00:00Z') / DAY, ymd = d => new Date(d * DAY).toISOString().slice(0, 10);
-export const now = () => process.env.FAKE_NOW ? Date.parse(process.env.FAKE_NOW) : Date.now();
+// 測試用：FAKE_NOW 是假的現在，FAKE_SPEED 是每一秒當成幾秒
+const T0 = Date.now(); export const now = () => process.env.FAKE_NOW ? Date.parse(process.env.FAKE_NOW) + (Date.now() - T0) * +(process.env.FAKE_SPEED || 0) : Date.now();
 export const taipei = () => { const t = new Date(now() + 8 * 36e5); return { day: t.toISOString().slice(0, 10), hm: t.getUTCHours() * 100 + t.getUTCMinutes(), text: t.toISOString().slice(0, 16).replace('T', ' ') }; };
 export const ROOT = new URL('..', import.meta.url), at = p => new URL(p, ROOT), readJson = p => JSON.parse(fs.readFileSync(at(p), 'utf8'));
 export const has = p => fs.existsSync(at(p));

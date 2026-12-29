@@ -2,11 +2,17 @@ name: 更新股票資料
 
 on:
   schedule:
-    # GitHub 的排程有時會晚很久或整次漏掉，所以每個時段多排幾次。已經抓好的不會重抓，多跑一次只要一分鐘
-    - cron: "37,57 6 * * 1-5"   # 台灣 14:37、14:57，收盤後抓每一筆成交
-    - cron: "27 7 * * 1-5"      # 台灣 15:27，備用
-    - cron: "12 8 * * 1-5"      # 台灣 16:12，備用
-    - cron: "7,37 9 * * 1-5"    # 台灣 17:07、17:37，期交所公布台指期的逐筆檔之後
+    # GitHub 的排程常常晚 30～75 分鐘才開始，偶爾整次漏掉，所以提早排、多排幾次。
+    # 收盤前就開始的，程式會自己等到 13:36 再抓（下面的 WAIT）。已經抓好的不會重抓，多跑一次只要一分鐘
+    - cron: "17 4 * * 1-5"      # 台灣 12:17，抓每一筆成交
+    - cron: "47 4 * * 1-5"      # 台灣 12:47，備用
+    - cron: "17 5 * * 1-5"      # 台灣 13:17，備用
+    - cron: "47 5 * * 1-5"      # 台灣 13:47，備用
+    - cron: "37 6 * * 1-5"      # 台灣 14:37，補官方日K 和沒抓到的
+    - cron: "27 7 * * 1-5"      # 台灣 15:27，補台指期日盤（期交所下午才公布）
+    - cron: "12 8 * * 1-5"      # 台灣 16:12，同上
+    - cron: "52 8 * * 1-5"      # 台灣 16:52，同上
+    - cron: "37 9 * * 1-5"      # 台灣 17:37，同上
     - cron: "23 12 * * 1-5"     # 台灣 20:23，補沒抓到的
     - cron: "41 21 * * 1-5"     # 台灣隔天 05:41，最後一次補，也抓昨晚的台指期夜盤
     - cron: "17 22 * * 1-5"     # 台灣隔天 06:17，備用
@@ -30,7 +36,7 @@ jobs:
     timeout-minutes: 355
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      url: ${{ steps.again.outputs.page_url || steps.deploy.outputs.page_url }}
     env:
       PAGE_PASSWORD: ${{ secrets.PAGE_PASSWORD }}
     steps:
@@ -50,6 +56,7 @@ jobs:
       - name: 抓資料
         env:
           FUGLE_KEY: ${{ secrets.FUGLE_KEY }}
+          WAIT: ${{ github.event_name == 'schedule' && '1' || '' }}
         run: node scripts/update.mjs
       - name: 台指期
         if: ${{ !cancelled() }}
@@ -77,7 +84,16 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
+      # GitHub 的發布服務偶爾會出錯（12/29 遇過）。失敗就等一分鐘，自動再發布一次
       - id: deploy
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+      - name: 發布失敗，等一分鐘
+        if: ${{ steps.deploy.outcome == 'failure' }}
+        run: sleep 60
+      - id: again
+        name: 再發布一次
+        if: ${{ steps.deploy.outcome == 'failure' }}
         uses: actions/deploy-pages@v5
       - name: 發通知
         if: ${{ success() }}
