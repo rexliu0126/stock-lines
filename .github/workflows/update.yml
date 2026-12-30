@@ -104,3 +104,9 @@ jobs:
           git add -A data
           git diff --cached --quiet || git commit -m "記下通知發過了"
           git pull --rebase -X theirs origin main && git push origin HEAD:main
+      # 每天回報用：把當天的結果加密後印一行在紀錄裡，外人看不到。不影響網頁
+      - name: 當天的結果
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 3
+        run: node scripts/brief.mjs
