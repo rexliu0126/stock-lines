@@ -24,6 +24,23 @@ export function minuteFlow(bars, pc) {
 // 一天的作手：t = [a, b, p0, e, 來源]，ref 是前一天收盤（除權息那天用參考價），pe 是前一天收盤時的方向
 export const force = ([a, b, p0], ref, pe = 0) => b ? a + b * (ref == null ? 0 : p0 > ref ? 1 : p0 < ref ? -1 : pe) : a;
 
+// 個股分K：一天切成 54 根 5 分K（09:00～13:30），每一根是 [開, 高, 低, 收, 作手, 開盤還分不出方向的張數]，價格的單位是分。
+// 收盤那一筆在 13:30，算進最後一根。成交時間是微秒。60、30、15 分都由 5 分併起來
+export const BARS = 54;
+export function fiveMin(trades) {
+  const B = Array(BARS).fill(null); let e = 0, last = null;
+  for (const [p, s, , t] of trades) { if (last !== null) { if (p > last) e = 1; else if (p < last) e = -1; } last = p; const sec = t > 1e14 ? t / 1e6 : t > 1e11 ? t / 1e3 : t, i = Math.min(BARS - 1, Math.max(0, Math.floor(((sec + 288e2) % 864e2 - 324e2) / 300))), q = Math.round(p * 100), b = B[i] ??= [q, q, q, q, 0, 0]; if (q > b[1]) b[1] = q; if (q < b[2]) b[2] = q; b[3] = q; if (e) b[4] += e * s; else b[5] += s; }
+  return B;
+}
+// 壓成一行字：單位|開盤跟上一根收盤的差, 上影, 下影, 實體, 作手（分不出方向的張數有才寫）
+const gcd = (a, b) => { a = Math.abs(a); b = Math.abs(b); while (b) [a, b] = [b, a % b]; return a; }, r1 = v => Math.round(v * 10) / 10;
+export const packMin = B => { let u = 0, pc = 0; for (const b of B) if (b) for (const v of b.slice(0, 4)) u = gcd(u, v); u ||= 1; return u + '|' + B.map(b => { if (!b) return ''; const [o, h, l, c, z, n] = b, s = [(o - pc) / u, (h - Math.max(o, c)) / u, (Math.min(o, c) - l) / u, (c - o) / u, r1(z)]; if (n) s.push(r1(n)); pc = c; return s.join(','); }).join(';').replace(/;+$/, ''); };
+export const openMin = text => { const [u, body] = text.split('|'); let pc = 0; return body.split(';').map(t => { if (!t) return null; const [a, up, dn, k, z, n = 0] = t.split(',').map(Number), o = pc + a, c = o + k, h = Math.max(o, c) + up, l = Math.min(o, c) - dn; pc = c; return [o * u, h * u, l * u, c * u, z, n]; }); };
+// 每天一個檔，是富果算出來的，所以加密。只留最近十天
+const minFile = d => `data/min/${d}.bin`, KEEP_MIN = 10;
+export const minDays = () => has('data/min') ? fs.readdirSync(at('data/min')).filter(f => /^\d{4}-\d\d-\d\d\.bin$/.test(f)).map(f => f.slice(0, 10)).sort() : [], loadMin = d => has(minFile(d)) ? JSON.parse(unseal(fs.readFileSync(at(minFile(d))))) : {};
+export function saveMin(d, M) { if (!Object.keys(M).length) return; fs.mkdirSync(at('data/min'), { recursive: true }); fs.writeFileSync(at(minFile(d)), seal('{\n' + Object.keys(M).sort().map(c => JSON.stringify(c) + ':' + JSON.stringify(M[c])).join(',\n') + '\n}')); for (const x of minDays().slice(0, -KEEP_MIN)) fs.rmSync(at(minFile(x))); }
+
 // 一天兩個檔。.json 是官方日K，公開：px [開, 高, 低, 收, 張數]、ex 除權息、nm 新上市的名稱
 // .bin 是富果算出來的，加密：t 作手、ref 除權息的參考價、px 官方日K 還沒出來時先用成交算的（fx 記是哪幾檔）
 const plain = d => `data/day/${d}.json`, bin = d => `data/day/${d}.bin`, lines = o => '{\n' + Object.keys(o).sort().map(k => JSON.stringify(k) + ':' + JSON.stringify(o[k])).join(',\n') + '\n}';
