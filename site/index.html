@@ -156,7 +156,7 @@ button,input{font:inherit;color:inherit}button{cursor:pointer}
 <section class="notes" id="noteStock">
   <p><strong>作手怎麼算。</strong>每一筆成交，比上一筆高算買、比上一筆低算賣、一樣就沿用上一筆的方向，買的張數減賣的張數。控價是作手最大那一天的高低中間價，收盤穿過去就變成套牢。這是元股台指期 App 的算法，用台指期逐筆資料核對過。</p>
   <p id="how"></p>
-  <p><strong>個股分K。</strong>5、15、30、60 分的線跟台指期一樣，每天重新起算。「多週期」是 5 分K 圖上再疊日K 的線，日K 只在收盤時才會變。每一筆成交只有當天拿得到，所以從 2026/12/31 開始有，最多留十個交易日。</p>
+  <p><strong>個股分K。</strong>5、15、30、60 分的線跟台指期一樣，每天重新起算。「多週期」是 5 分K 圖上再疊日K 的線，日K 只在收盤時才會變。每一筆成交只有當天拿得到，所以從 2026/12/31 開始有，最多留十個交易日。分K 的做多、做空還沒有測過準不準。</p>
   <p><strong>個股沒有 App 可以對。</strong>起算日照台指期的規則，每月第三個星期三結算，隔天重新起算。</p>
   <p><strong>進場點沒有比較準。</strong>之前用估的作手，拿 600 檔股票、近 10 年日K 測過，照訊號做多沒有比同一天的相似股票好，做空平均是賠的。這裡適合看誰被套、線在哪裡，不適合單靠它買賣。</p>
   <p id="cover"></p>
@@ -204,7 +204,7 @@ function drawDays() {
   const id = L.map(x => x[0]).join(); if ($('days').dataset.id !== id) { $('days').dataset.id = id; $('days').scrollLeft = 0; $('days').innerHTML = '<span class="cap">看哪一天</span>' + L.map(([d, half], i) => `<button type="button" data-day="${i ? d : ''}">${i ? '' : '最新 '}${md(d)} ${half ? '夜盤' : wk(d)}</button>`).join(''); }
   for (const b of $('days').querySelectorAll('button')) b.setAttribute('aria-current', b.dataset.day === String(now ?? ''));
 }
-async function pick(d) { at.day = d; at.sesId = d ? 'd' + d : null; shown = 40; said(); drawDays(); if (at.view === 'tx') showTx(true); else if (at.code && at.code !== 'TX') show(at.code, true); await load(); }
+async function pick(d) { at.day = at.mday = d; at.sesId = d ? 'd' + d : null; shown = 40; said(); drawDays(); if (at.view === 'tx') showTx(true); else if (at.code && at.code !== 'TX') show(at.code, true); await load(); }
 function setView(v) {
   if (at.view === v) return; if (at.view) pos[at.view] = scrollY;
   at.view = st.view = v; $('stockView').hidden = v === 'groups'; $('seen').hidden = v !== 'stock'; $('groups').hidden = $('tags').hidden = v !== 'groups'; $('noteTx').hidden = v !== 'tx'; $('noteStock').hidden = v === 'tx'; if (v !== 'tx') $('ses').hidden = v === 'groups' || st.sf === 'D' || !META?.min?.length; if (META) { said(); drawDays(); }
