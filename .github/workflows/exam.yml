@@ -26,4 +26,4 @@ jobs:
           node-version: 22
       - run: |
           A=$(sed -n 1p exam.txt | tr -d '[:space:]'); B=$(sed -n 2p exam.txt | tr -d '[:space:]')
-          if [ "$A" = sum ]; then DAYS="$B" node scripts/sum.mjs; elif [ "$A" = ticks ]; then DAYS="$B" PUB=$(sed -n 3p exam.txt | tr -d '[:space:]') node scripts/ticks.mjs; else DAY="$A" BARS="$B" node scripts/exam.mjs; fi
+          if [ "$A" = sum ]; then DAYS="$B" node scripts/sum.mjs; elif [ "$A" = probe ]; then DAYS="$B" node scripts/probe.mjs; elif [ "$A" = ticks ]; then DAYS="$B" PUB=$(sed -n 3p exam.txt | tr -d '[:space:]') node scripts/ticks.mjs; else DAY="$A" BARS="$B" node scripts/exam.mjs; fi

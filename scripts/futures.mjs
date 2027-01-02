@@ -23,22 +23,23 @@ const pack = min => { let pc = 0; return min.map(b => { if (!b) return ''; const
 
 export async function get(d) {
   if (process.env.TAIFEX_DIR) { const f = fs.readdirSync(process.env.TAIFEX_DIR).find(f => f.endsWith(`Daily_${d.replaceAll('-', '_')}.zip`)); return f ? fs.readFileSync(process.env.TAIFEX_DIR + '/' + f) : null; }
-  for (let i = 1; ; i++) try { const r = await fetch(`${URLS}Daily_${d.replaceAll('-', '_')}.zip`, { signal: AbortSignal.timeout(90000) }); if (r.status === 404) return null; if (!r.ok) throw new Error('HTTP ' + r.status); const b = Buffer.from(await r.arrayBuffer()); return b.length > 1000 && b[0] === 0x50 && b[1] === 0x4b ? b : null; } catch (e) { if (i >= 3) throw e; await nap(5000 * i); }
+  for (let i = 1; ; i++) try { const r = await fetch(`${URLS}Daily_${d.replaceAll('-', '_')}.zip`, { signal: AbortSignal.timeout(90000) }); if (r.status === 404) return null; if (r.status === 403) throw Object.assign(new Error('期交所拒絕下載，HTTP 403'), { deny: 1 }); if (!r.ok) throw new Error('HTTP ' + r.status); const b = Buffer.from(await r.arrayBuffer()); return b.length > 1000 && b[0] === 0x50 && b[1] === 0x4b ? b : null; } catch (e) { if (i >= 3 || e.deny) throw e; await nap(5000 * i); }
 }
 // 早上 5 點多的檔只有昨晚的夜盤，下午 16:50 左右才補上日盤。只有夜盤的先存起來，之後再抓一次換掉
 // 星期五和放假前的夜盤，歸在下一個交易日的檔，所以今天沒有檔時要往後找
 const PREV = { '2026-11-16': { 202611: { last: 43834 }, 202612: { last: 43917 } } }; // 第一個檔之前的收盤價
 export async function futures() {
   let X; try { X = loadTx(); } catch (e) { log('舊的存檔打不開，重新抓'); X = { days: [], min: [] }; }
-  const T = taipei(), today = serial(T.day), half = X.days.at(-1)?.half ? X.days.pop() : null, first = X.days.at(-1)?.d, trading = new Set([...readJson('data/seed.json').days.map(ymd), ...savedDays()]); let got = 0, bad = '', wait = null; if (half) X.min = X.min.filter(x => x.d !== half.d);
+  const T = taipei(), today = serial(T.day), half = X.days.at(-1)?.half ? X.days.pop() : null, first = X.days.at(-1)?.d, trading = new Set([...readJson('data/seed.json').days.map(ymd), ...savedDays()]); let got = 0, bad = '', wait = null, no = 0; if (half) X.min = X.min.filter(x => x.d !== half.d);
   for (let s = first ? serial(first) + 1 : today - 45; s <= today + 12; s++) {
     if (new Date(s * 864e5).getUTCDay() % 6 === 0) continue; if (s > today && X.days.at(-1)?.d >= T.day) break; const d = ymd(s);
-    let b; try { b = await get(d); } catch (e) { bad = `${d} 下載失敗（${e.message}）`; break; } if (!process.env.TAIFEX_DIR) await nap(2000);
+    // 被拒絕（403）就不重試。沒開盤的日子被拒絕，不能卡住後面的日子，往下一天看
+    let b; try { b = await get(d); } catch (e) { if (!bad || trading.has(d)) bad = `${d} 下載失敗（${e.message}）`; if (e.deny && !trading.has(d) && (s < today || !no++)) { await nap(process.env.TAIFEX ? 5 : 2000); continue; } break; } if (!process.env.TAIFEX_DIR) await nap(process.env.TAIFEX ? 5 : 2000);
     // 確定有開盤的日子卻沒有檔，先停在這裡，下次再試，不然後面的環境會少算一天
     if (!b) { if (trading.has(d) && X.days.length && today - s < 10) { bad = d + ' 的檔案還沒有'; break; } continue; }
     const cal = TRAP.calendar([...X.days.map(x => serial(x.d)), s]), k = cal(s), want = [code(k), code(k + 1)], P = parse(unzip(b).toString('latin1'), d, want), prev = X.days.at(-1)?.c || PREV[d] || {}, rec = { d, nd: P.nd, c: {} }, min = [];
     for (const m of want) { const n = session(P.out[m].n, prev[m]?.last ?? null, 840), a = session(P.out[m].d, n.last, 300); rec.c[m] = { n: n.sum, d: a.sum, last: a.last }; if (m === want[0]) { if (n.sum) min.push({ d, s: 'n', nd: P.nd, m, b: pack(n.min) }); if (a.sum) min.push({ d, s: 'd', nd: d, m, b: pack(a.min) }); } }
-    const c = rec.c[want[0]]; if (!c.d && !c.n) { log(d, '檔案裡沒有大台的成交'); continue; } if (!c.d) rec.half = 1; if (rec.half && s < today) { wait = [rec, min]; continue; } X.days.push(rec); X.min.push(...min); got++; log(d, want[0], !c.d ? '只有夜盤' : c.n ? '夜盤、日盤都有' : '只有日盤'); if (rec.half) break;
+    const c = rec.c[want[0]]; if (!c.d && !c.n) { log(d, '檔案裡沒有大台的成交'); continue; } if (!c.d) rec.half = 1; if (rec.half && s < today) { wait = [rec, min]; continue; } X.days.push(rec); X.min.push(...min); got++; bad = ''; log(d, want[0], !c.d ? '只有夜盤' : c.n ? '夜盤、日盤都有' : '只有日盤'); if (rec.half) break;
   }
   // 過去的日子只有夜盤（例如颱風假）：那個夜盤會歸到下一個交易日的檔，等不到才留著
   if (wait && !(X.days.at(-1)?.d > wait[0].d)) { X.days.push(wait[0]); X.min.push(...wait[1]); got++; }
